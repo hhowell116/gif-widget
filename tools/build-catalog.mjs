@@ -206,7 +206,7 @@ async function videoItems(prefix, titlePrefix) {
   return out;
 }
 
-const live = [...(await videoItems("Live", "LIVE WALLPAPER")), ...(await videoItems("Duo Live", "DUO LIVE")).map((v) => ({ ...v, kind: "duo" }))];
+const live = [...(await videoItems("Live", "LIVE WALLPAPER")), ...(await videoItems("Duo Live", "DUO LIVE")).map((v) => ({ ...v, kind: "duo", wide: v.wide ?? (v.videoURL ? { videoURL: v.videoURL, videoWidth: v.videoWidth, videoHeight: v.videoHeight } : null) }))];
 const clips = await videoItems("GIF", "GIF");
 
 const layoutDir = join(repo, "catalog", "layouts");

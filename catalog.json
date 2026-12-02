@@ -397,6 +397,96 @@
       "width": 720,
       "height": 1280,
       "kind": "portrait"
+    },
+    {
+      "id": "attack-on-titan-levi-hooded",
+      "title": "Attack on Titan: Levi hooded, black and white",
+      "sourceURL": "https://motionbgs.com/levi-ackerman-in-aot",
+      "videoURL": "https://motionbgs.com/dl/4k/3964/",
+      "previewURL": "https://motionbgs.com/media/3964/levi-ackerman-in-aot.960x540.mp4",
+      "posterURL": "https://motionbgs.com/media/3964/levi-ackerman-in-aot.jpg",
+      "videoWidth": 3840,
+      "videoHeight": 2160,
+      "width": 3840,
+      "height": 2160,
+      "kind": "duo",
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/4k/3964/",
+        "videoWidth": 3840,
+        "videoHeight": 2160
+      }
+    },
+    {
+      "id": "berserk-eclipse",
+      "title": "Berserk: Guts under the eclipse ring",
+      "sourceURL": "https://motionbgs.com/berserk",
+      "videoURL": "https://motionbgs.com/dl/4k/2015/",
+      "previewURL": "https://motionbgs.com/media/2015/berserk.960x540.mp4",
+      "posterURL": "https://motionbgs.com/media/2015/berserk.jpg",
+      "videoWidth": 3840,
+      "videoHeight": 2160,
+      "width": 1920,
+      "height": 1080,
+      "kind": "duo",
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/4k/2015/",
+        "videoWidth": 3840,
+        "videoHeight": 2160
+      }
+    },
+    {
+      "id": "berserk-red-moon",
+      "title": "Berserk: Guts silhouetted under a blood-red moon",
+      "sourceURL": "https://motionbgs.com/berserk-moon-animated",
+      "videoURL": "https://motionbgs.com/dl/hd/2755/",
+      "previewURL": "https://motionbgs.com/media/2755/berserk-moon-animated2.960x540.mp4",
+      "posterURL": "https://motionbgs.com/media/2755/berserk-moon-animated2.jpg",
+      "videoWidth": 1920,
+      "videoHeight": 1080,
+      "width": 1920,
+      "height": 1080,
+      "kind": "duo",
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/hd/2755/",
+        "videoWidth": 1920,
+        "videoHeight": 1080
+      }
+    },
+    {
+      "id": "black-clover-asta-devil",
+      "title": "Black Clover: Asta in devil form",
+      "sourceURL": "https://motionbgs.com/asta-devil",
+      "videoURL": "https://motionbgs.com/dl/hd/2573/",
+      "previewURL": "https://motionbgs.com/media/2573/asta-devil.960x540.mp4",
+      "posterURL": "https://motionbgs.com/media/2573/asta-devil.jpg",
+      "videoWidth": 1920,
+      "videoHeight": 1080,
+      "width": 1920,
+      "height": 1080,
+      "kind": "duo",
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/hd/2573/",
+        "videoWidth": 1920,
+        "videoHeight": 1080
+      }
+    },
+    {
+      "id": "chainsaw-man-denji",
+      "title": "Chainsaw Man: Denji in chainsaw form, dark",
+      "sourceURL": "https://motionbgs.com/denji",
+      "videoURL": "https://motionbgs.com/dl/4k/2603/",
+      "previewURL": "https://motionbgs.com/media/2603/denji.960x540.mp4",
+      "posterURL": "https://motionbgs.com/media/2603/denji.jpg",
+      "videoWidth": 3840,
+      "videoHeight": 2160,
+      "width": 1920,
+      "height": 1080,
+      "kind": "duo",
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/4k/2603/",
+        "videoWidth": 3840,
+        "videoHeight": 2160
+      }
     }
   ],
   "clips": [
