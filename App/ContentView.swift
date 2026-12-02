@@ -17,6 +17,7 @@ struct ContentView: View {
                     Label("Long-press the Home Screen and tap Edit > Add Widget.", systemImage: "1.circle")
                     Label("Search for GIF Widget and pick a size.", systemImage: "2.circle")
                     Label("Long-press the widget > Edit Widget to choose a GIF.", systemImage: "3.circle")
+                    Label("Widget black or frozen? Set Mode to Debug or Rotation test and send a screenshot.", systemImage: "ladybug")
                 }
 
                 Section("Bundled GIFs (\(items.count))") {
@@ -65,7 +66,7 @@ struct GIFPreview: View {
             }
         }
         .task {
-            gif = GIFDecoder.decode(url: url, maxFrames: 120, maxPixelSize: 216, memoryBudget: 16 * 1024 * 1024)
+            gif = try? GIFDecoder.decode(url: url, maxFrames: 120, maxPixelSize: 216, memoryBudget: 16 * 1024 * 1024)
         }
     }
 

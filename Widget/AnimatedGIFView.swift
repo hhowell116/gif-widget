@@ -38,8 +38,10 @@ struct ArcShape: Shape {
     }
 }
 
-struct AnimatedGIFView: View {
-    let gif: DecodedGIF
+/// Shows one of `durations.count` views at a time, each for its duration, looping.
+struct ArcFramePlayer<Frame: View>: View {
+    let durations: [Double]
+    @ViewBuilder let content: (Int) -> Frame
 
     var body: some View {
         GeometryReader { geo in
@@ -48,18 +50,15 @@ struct AnimatedGIFView: View {
             let span = max(width, height)
             // Large enough that the arc is effectively a straight wipe at widget scale.
             let radius = Double(span) * 50
-            let total = max(gif.totalDuration, 0.05)
-            let starts = gif.durations.reduce(into: [0.0]) { $0.append($0.last! + $1) }
+            let total = max(durations.reduce(0, +), 0.05)
+            let starts = durations.reduce(into: [0.0]) { $0.append($0.last! + $1) }
 
             ZStack {
-                ForEach(gif.frames.indices, id: \.self) { i in
+                ForEach(durations.indices, id: .self) { i in
                     let startAngle = starts[i] / total * 360
                     let endAngle = starts[i + 1] / total * 360
 
-                    Image(uiImage: gif.frames[i])
-                        .resizable()
-                        .interpolation(.medium)
-                        .scaledToFill()
+                    content(i)
                         .frame(width: width, height: height)
                         .clipped()
                         .mask(
@@ -74,5 +73,29 @@ struct AnimatedGIFView: View {
             .frame(width: width, height: height)
             .clipped()
         }
+    }
+}
+
+struct AnimatedGIFView: View {
+    let gif: DecodedGIF
+
+    var body: some View {
+        ZStack {
+            // Underlay: if the masks render empty on some iOS build, a still frame
+            // shows instead of a black widget (and tells us the masks are the problem).
+            frameImage(0)
+            ArcFramePlayer(durations: gif.durations) { i in
+                frameImage(i)
+            }
+        }
+    }
+
+    private func frameImage(_ i: Int) -> some View {
+        Image(uiImage: gif.frames[i])
+            .resizable()
+            .interpolation(.medium)
+            .scaledToFill()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
     }
 }

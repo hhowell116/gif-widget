@@ -34,10 +34,28 @@ struct GIFQuery: EntityQuery {
     }
 }
 
+enum WidgetMode: String, AppEnum {
+    case animated
+    case still
+    case rotationTest
+    case debug
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Mode"
+    static var caseDisplayRepresentations: [WidgetMode: DisplayRepresentation] = [
+        .animated: "Animated",
+        .still: "Static first frame",
+        .rotationTest: "Rotation test",
+        .debug: "Debug",
+    ]
+}
+
 struct SelectGIFIntent: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Choose GIF"
     static var description = IntentDescription("Pick which bundled GIF the widget loops.")
 
     @Parameter(title: "GIF")
     var gif: GIFEntity?
+
+    @Parameter(title: "Mode", default: .animated)
+    var mode: WidgetMode
 }

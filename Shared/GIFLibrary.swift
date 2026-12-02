@@ -26,8 +26,11 @@ enum GIFLibrary {
             .capitalized
     }
 
+    /// The bundled `gifs` folder of the running bundle (the .appex inside the widget).
+    static var directory: URL? { Bundle.main.url(forResource: "gifs", withExtension: nil) }
+
     static var all: [GIFItem] {
-        guard let dir = Bundle.main.url(forResource: "gifs", withExtension: nil) else { return [] }
+        guard let dir = directory else { return [] }
         let urls = (try? FileManager.default.contentsOfDirectory(
             at: dir, includingPropertiesForKeys: nil
         )) ?? []
@@ -49,8 +52,37 @@ struct DecodedGIF {
     let frames: [UIImage]
     /// Seconds each frame stays on screen, same count as `frames`.
     let durations: [Double]
+    /// Frames in the source file, before any were dropped to fit `maxFrames`.
+    var sourceFrameCount: Int = 0
+    /// Frames ImageIO could not decode (skipped).
+    var failedFrames: Int = 0
+
+    var pixelSize: CGSize {
+        guard let image = frames.first?.cgImage else { return .zero }
+        return CGSize(width: image.width, height: image.height)
+    }
+
+    var bitmapBytes: Int {
+        frames.reduce(0) { total, frame in
+            total + (frame.cgImage.map { $0.bytesPerRow * $0.height } ?? 0)
+        }
+    }
 
     var totalDuration: Double { durations.reduce(0, +) }
+}
+
+enum GIFDecodeError: LocalizedError {
+    case cannotOpen(String)
+    case noFrames(String)
+    case allFramesFailed(String, Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .cannotOpen(let name): return "ImageIO could not open (name)"
+        case .noFrames(let name): return "(name) has 0 frames"
+        case .allFramesFailed(let name, let count): return "all (count) frames of (name) failed to decode"
+        }
+    }
 }
 
 enum GIFDecoder {
@@ -64,11 +96,14 @@ enum GIFDecoder {
         maxFrames: Int,
         maxPixelSize: Int,
         memoryBudget: Int
-    ) -> DecodedGIF? {
+    ) throws -> DecodedGIF {
+        let name = url.lastPathComponent
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions) else { return nil }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions) else {
+            throw GIFDecodeError.cannotOpen(name)
+        }
         let count = CGImageSourceGetCount(source)
-        guard count > 0 else { return nil }
+        guard count > 0 else { throw GIFDecodeError.noFrames(name) }
 
         let step = max(1, Int((Double(count) / Double(max(1, maxFrames))).rounded(.up)))
         let keptCount = (count + step - 1) / step
@@ -89,9 +124,11 @@ enum GIFDecoder {
         frames.reserveCapacity(keptCount)
         durations.reserveCapacity(keptCount)
 
+        var failed = 0
         var index = 0
         while index < count {
             guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, index, thumbOptions) else {
+                failed += 1
                 index += step
                 continue
             }
@@ -104,8 +141,8 @@ enum GIFDecoder {
             index += step
         }
 
-        guard !frames.isEmpty else { return nil }
-        return DecodedGIF(frames: frames, durations: durations)
+        guard !frames.isEmpty else { throw GIFDecodeError.allFramesFailed(name, keptCount) }
+        return DecodedGIF(frames: frames, durations: durations, sourceFrameCount: count, failedFrames: failed)
     }
 
     /// Delay for one frame, matching browser behaviour: delays under 20 ms play at 100 ms.
