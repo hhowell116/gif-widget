@@ -78,9 +78,9 @@ enum GIFDecodeError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .cannotOpen(let name): return "ImageIO could not open (name)"
-        case .noFrames(let name): return "(name) has 0 frames"
-        case .allFramesFailed(let name, let count): return "all (count) frames of (name) failed to decode"
+        case .cannotOpen(let name): return "ImageIO could not open \(name)"
+        case .noFrames(let name): return "\(name) has 0 frames"
+        case .allFramesFailed(let name, let count): return "all \(count) frames of \(name) failed to decode"
         }
     }
 }

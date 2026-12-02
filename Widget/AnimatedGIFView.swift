@@ -54,7 +54,7 @@ struct ArcFramePlayer<Frame: View>: View {
             let starts = durations.reduce(into: [0.0]) { $0.append($0.last! + $1) }
 
             ZStack {
-                ForEach(durations.indices, id: .self) { i in
+                ForEach(durations.indices, id: \.self) { i in
                     let startAngle = starts[i] / total * 360
                     let endAngle = starts[i + 1] / total * 360
 
