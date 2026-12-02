@@ -67,7 +67,16 @@ jobs:
           grep -q "Payload/GIFWidget.app/GIFWidget$" ipa-contents.txt
           grep -q "Payload/GIFWidget.app/PlugIns/GIFWidgetExtension.appex/GIFWidgetExtension$" ipa-contents.txt
           grep -q "Payload/GIFWidget.app/PlugIns/GIFWidgetExtension.appex/gifs/.*\.gif$" ipa-contents.txt
-          plutil -p Payload/GIFWidget.app/PlugIns/GIFWidgetExtension.appex/Info.plist | grep -E "CFBundleIdentifier|NSExtensionPointIdentifier"
+          APP=Payload/GIFWidget.app
+          APPEX=$APP/PlugIns/GIFWidgetExtension.appex
+          plutil -p $APPEX/Info.plist
+          # Re-signers need the extension ID prefixed by the app ID, matching versions, no entitlements
+          app_id=$(plutil -extract CFBundleIdentifier raw $APP/Info.plist)
+          ext_id=$(plutil -extract CFBundleIdentifier raw $APPEX/Info.plist)
+          case "$ext_id" in "$app_id".*) ;; *) echo "extension ID $ext_id not under $app_id"; exit 1;; esac
+          test "$(plutil -extract CFBundleVersion raw $APP/Info.plist)" = "$(plutil -extract CFBundleVersion raw $APPEX/Info.plist)"
+          test "$(plutil -extract CFBundleShortVersionString raw $APP/Info.plist)" != "1.0"
+          if find $APP -name "*.entitlements" -o -name "*.xcent" | grep -q .; then echo "unexpected entitlements"; exit 1; fi
           echo "Bundled GIFs:"; grep "appex/gifs/" ipa-contents.txt | awk '{print $NF}'
 
       - name: Upload artifact

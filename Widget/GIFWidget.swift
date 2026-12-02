@@ -27,18 +27,20 @@ struct GIFProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: SelectGIFIntent, in context: Context) async -> GIFEntry {
-        await makeEntry(for: configuration, in: context)
+        // Gallery previews must be quick: no network here.
+        await makeEntry(for: configuration, in: context, allowNetwork: false)
     }
 
     func timeline(for configuration: SelectGIFIntent, in context: Context) async -> Timeline<GIFEntry> {
         // The animation runs from the clock-hand effect, so one entry is enough.
         // A clip that failed to download retries in 15 minutes.
-        let entry = await makeEntry(for: configuration, in: context)
+        let entry = await makeEntry(for: configuration, in: context, allowNetwork: true)
         let retry = entry.gif == nil && configuration.gif?.clipID != nil && entry.mode != .rotationTest
         return Timeline(entries: [entry], policy: retry ? .after(.now.addingTimeInterval(15 * 60)) : .never)
     }
 
-    private func makeEntry(for configuration: SelectGIFIntent, in context: Context) async -> GIFEntry {
+    /// Never throws and never waits on the network for more than ~20 s in total.
+    private func makeEntry(for configuration: SelectGIFIntent, in context: Context, allowNetwork: Bool) async -> GIFEntry {
         let mode = configuration.mode
         var entry = GIFEntry(date: .now, mode: mode)
         let clipID = configuration.gif?.clipID
@@ -54,12 +56,14 @@ struct GIFProvider: AppIntentTimelineProvider {
         if let clipID {
             if mode != .rotationTest {
                 var catalog = CatalogClient.cached()
-                if catalog?.clips.contains(where: { $0.id == clipID }) != true {
+                if allowNetwork, catalog?.clips.contains(where: { $0.id == clipID }) != true {
                     catalog = await CatalogClient.fetch(timeout: 8)
                 }
                 if let clip = catalog?.clips.first(where: { $0.id == clipID }) {
                     do {
-                        let result = try await ClipFrames.load(clip: clip, memoryBudget: Self.memoryBudget)
+                        let result = try await withTimeout(seconds: 15) {
+                            try await ClipFrames.load(clip: clip, memoryBudget: Self.memoryBudget, allowDownload: allowNetwork)
+                        }
                         entry.gif = mode == .still
                             ? DecodedGIF(frames: Array(result.gif.frames.prefix(1)), durations: [1])
                             : result.gif
@@ -113,6 +117,29 @@ struct GIFProvider: AppIntentTimelineProvider {
             entry.debugLines = lines
         }
         return entry
+    }
+}
+
+struct TimeoutError: LocalizedError {
+    var errorDescription: String? { "timed out (will retry)" }
+}
+
+/// Runs `operation`, cancelling it after `seconds` so a timeline always returns.
+/// Frames (UIImage) are not Sendable; they are handed back once, so box them.
+struct UncheckedBox<Value>: @unchecked Sendable {
+    let value: Value
+}
+
+func withTimeout<T>(seconds: Double, _ operation: @escaping () async throws -> T) async throws -> T {
+    try await withThrowingTaskGroup(of: UncheckedBox<T>.self) { group in
+        group.addTask { UncheckedBox(value: try await operation()) }
+        group.addTask {
+            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            throw TimeoutError()
+        }
+        defer { group.cancelAll() }
+        guard let result = try await group.next() else { throw TimeoutError() }
+        return result.value
     }
 }
 
@@ -238,5 +265,6 @@ struct GIFWidget: Widget {
 struct GIFWidgetBundle: WidgetBundle {
     var body: some Widget {
         GIFWidget()
+        TestWidget()
     }
 }

@@ -11,7 +11,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.2.1"
-    CURRENT_PROJECT_VERSION: "4"
+    CURRENT_PROJECT_VERSION: "5"
     TARGETED_DEVICE_FAMILY: "1"
     # Unsigned build; Sideloadly signs with your Apple ID.
     CODE_SIGN_STYLE: Manual
@@ -39,6 +39,9 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: GIF Widget
+        # XcodeGen otherwise writes 1.0 (1); iOS needs a new CFBundleVersion to refresh the widget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         NSPhotoLibraryAddUsageDescription: Saves wallpapers and Live Photos you choose to your photo library.
         UISupportedInterfaceOrientations:
@@ -64,6 +67,9 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: GIF Widget
+        # XcodeGen otherwise writes 1.0 (1); iOS needs a new CFBundleVersion to refresh the widget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

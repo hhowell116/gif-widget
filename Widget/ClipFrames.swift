@@ -24,18 +24,20 @@ enum ClipFrames {
         case noVideoURL(String)
         case noVideoTrack
         case noFrames
+        case notDownloadedYet
 
         var errorDescription: String? {
             switch self {
             case .noVideoURL(let id): return "clip \(id) has no video URL in the catalog"
             case .noVideoTrack: return "downloaded file has no video track"
             case .noFrames: return "could not extract any frames"
+            case .notDownloadedYet: return "downloads after the widget is added"
             }
         }
     }
 
     /// Frames for `clip`, at most `memoryBudget` bytes of bitmaps in total.
-    static func load(clip: Catalog.VideoItem, memoryBudget: Int) async throws -> Result {
+    static func load(clip: Catalog.VideoItem, memoryBudget: Int, allowDownload: Bool = true) async throws -> Result {
         let maxPixels = Double(memoryBudget) / 4 / Double(maxFrames)
         let dir = Caches.directory("clips/\(clip.id)-\(Int(maxPixels))")
 
@@ -44,6 +46,7 @@ enum ClipFrames {
             return Result(gif: gif(from: cached), cacheHit: true, downloadMs: 0)
         }
 
+        guard allowDownload else { throw ClipError.notDownloadedYet }
         guard let url = clip.previewURL ?? clip.videoURL else { throw ClipError.noVideoURL(clip.id) }
         let start = Date()
         let file = try await Caches.download(url, into: "clip-downloads", fallbackExtension: "mp4", timeout: 25)
