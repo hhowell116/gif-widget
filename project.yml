@@ -1,0 +1,73 @@
+# XcodeGen spec. Generate the project with: xcodegen generate
+name: GIFWidget
+
+options:
+  bundleIdPrefix: io.github.hhowell116
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    # Unsigned build; Sideloadly signs with your Apple ID.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: ""
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGNING_ALLOWED: "NO"
+    DEVELOPMENT_TEAM: ""
+
+packages:
+  ClockHandKit:
+    url: https://github.com/giljihun/ClockHandKit
+    from: 0.1.2 # 0.1.2 includes the iOS 27 honorIdealizedDate fix (PR #5)
+
+targets:
+  GIFWidget:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+      - path: gifs
+        type: folder
+        buildPhase: resources
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: GIF Widget
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.hhowell116.gifwidget
+    dependencies:
+      - target: GIFWidgetExtension
+        embed: true
+    scheme: {}
+
+  GIFWidgetExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - Shared
+      - path: gifs
+        type: folder
+        buildPhase: resources
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: GIF Widget
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.hhowell116.gifwidget.widget
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+    dependencies:
+      - package: ClockHandKit
