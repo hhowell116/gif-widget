@@ -155,6 +155,21 @@ const wallpapers = approvedFolders("Wallpaper").map((d) => ({
   kind: kindOf(d.front, size(d.body).width, size(d.body).height),
 })).filter((w) => w.imageURL);
 
+// Wide "unfold reveal" stills: `Duo <slug>/` (but not `Duo Live <slug>/`)
+for (const d of approvedFolders("Duo").filter((d) => !/^Live /.test(d.slug))) {
+  const imageURL = field(d.body, "Full image");
+  if (!imageURL) continue;
+  wallpapers.push({
+    id: slugify("duo " + d.slug),
+    title: stripPrefix(d.front.title ?? d.slug, "DUO"),
+    imageURL,
+    thumbURL: imageURL.replace(/^https:\/\/w\.wallhaven\.cc\/full\/(\w+)\/wallhaven-(\w+)\.\w+$/, "https://th.wallhaven.cc/small/$1/$2.jpg"),
+    sourceURL: field(d.body, "Source page"),
+    ...size(d.body),
+    kind: "duo",
+  });
+}
+
 async function videoItems(prefix, titlePrefix) {
   const out = [];
   for (const d of approvedFolders(prefix)) {
@@ -191,7 +206,7 @@ async function videoItems(prefix, titlePrefix) {
   return out;
 }
 
-const live = await videoItems("Live", "LIVE WALLPAPER");
+const live = [...(await videoItems("Live", "LIVE WALLPAPER")), ...(await videoItems("Duo Live", "DUO LIVE")).map((v) => ({ ...v, kind: "duo" }))];
 const clips = await videoItems("GIF", "GIF");
 
 const layoutDir = join(repo, "catalog", "layouts");

@@ -151,6 +151,106 @@
       "width": 1456,
       "height": 2296,
       "kind": "portrait"
+    },
+    {
+      "id": "duo-berserk-dark-forest",
+      "title": "Berserk: Guts in a dark forest",
+      "imageURL": "https://w.wallhaven.cc/full/7p/wallhaven-7pq2de.jpg",
+      "thumbURL": "https://th.wallhaven.cc/small/7p/7pq2de.jpg",
+      "sourceURL": "https://wallhaven.cc/w/7pq2de",
+      "width": 3840,
+      "height": 2160,
+      "kind": "duo"
+    },
+    {
+      "id": "duo-berserk-misty-path",
+      "title": "Berserk: Guts walking a foggy forest",
+      "imageURL": "https://w.wallhaven.cc/full/dp/wallhaven-dpe35j.jpg",
+      "thumbURL": "https://th.wallhaven.cc/small/dp/dpe35j.jpg",
+      "sourceURL": "https://wallhaven.cc/w/dpe35j",
+      "width": 3840,
+      "height": 2160,
+      "kind": "duo"
+    },
+    {
+      "id": "duo-berserk-moon",
+      "title": "Berserk: Guts silhouetted on the full moon",
+      "imageURL": "https://w.wallhaven.cc/full/o3/wallhaven-o35dx5.jpg",
+      "thumbURL": "https://th.wallhaven.cc/small/o3/o35dx5.jpg",
+      "sourceURL": "https://wallhaven.cc/w/o35dx5",
+      "width": 3840,
+      "height": 2160,
+      "kind": "duo"
+    },
+    {
+      "id": "duo-black-clover-asta-ink",
+      "title": "Black Clover: Asta black form, ink style",
+      "imageURL": "https://w.wallhaven.cc/full/5g/wallhaven-5g1lw9.jpg",
+      "thumbURL": "https://th.wallhaven.cc/small/5g/5g1lw9.jpg",
+      "sourceURL": "https://wallhaven.cc/w/5g1lw9",
+      "width": 7680,
+      "height": 4320,
+      "kind": "duo"
+    },
+    {
+      "id": "duo-bleach-ichigo-crescent",
+      "title": "Bleach: Ichigo against a black crescent",
+      "imageURL": "https://w.wallhaven.cc/full/ml/wallhaven-mloe19.png",
+      "thumbURL": "https://th.wallhaven.cc/small/ml/mloe19.jpg",
+      "sourceURL": "https://wallhaven.cc/w/mloe19",
+      "width": 3840,
+      "height": 2160,
+      "kind": "duo"
+    },
+    {
+      "id": "duo-bleach-ichigo-rain",
+      "title": "Bleach: Ichigo in the rain with bandaged blades",
+      "imageURL": "https://w.wallhaven.cc/full/6d/wallhaven-6dxvoq.jpg",
+      "thumbURL": "https://th.wallhaven.cc/small/6d/6dxvoq.jpg",
+      "sourceURL": "https://wallhaven.cc/w/6dxvoq",
+      "width": 3840,
+      "height": 2160,
+      "kind": "duo"
+    },
+    {
+      "id": "duo-chainsaw-man-denji-painted",
+      "title": "Chainsaw Man: Denji painted in red and black",
+      "imageURL": "https://w.wallhaven.cc/full/e8/wallhaven-e8e9y8.jpg",
+      "thumbURL": "https://th.wallhaven.cc/small/e8/e8e9y8.jpg",
+      "sourceURL": "https://wallhaven.cc/w/e8e9y8",
+      "width": 3840,
+      "height": 2160,
+      "kind": "duo"
+    },
+    {
+      "id": "duo-initial-d-drift-manga",
+      "title": "Initial D (JDM): AE86 drift manga panel",
+      "imageURL": "https://w.wallhaven.cc/full/zm/wallhaven-zmexvv.jpg",
+      "thumbURL": "https://th.wallhaven.cc/small/zm/zmexvv.jpg",
+      "sourceURL": "https://wallhaven.cc/w/zmexvv",
+      "width": 3840,
+      "height": 2160,
+      "kind": "duo"
+    },
+    {
+      "id": "duo-jujutsu-kaisen-sukuna-fire",
+      "title": "Jujutsu Kaisen: Sukuna arms open in flames",
+      "imageURL": "https://w.wallhaven.cc/full/rr/wallhaven-rrxmgw.jpg",
+      "thumbURL": "https://th.wallhaven.cc/small/rr/rrxmgw.jpg",
+      "sourceURL": "https://wallhaven.cc/w/rrxmgw",
+      "width": 3840,
+      "height": 2160,
+      "kind": "duo"
+    },
+    {
+      "id": "duo-tokyo-ghoul-kaneki-skyline",
+      "title": "Tokyo Ghoul: Kaneki with Nissan Skyline, B&W ink",
+      "imageURL": "https://w.wallhaven.cc/full/85/wallhaven-858wek.png",
+      "thumbURL": "https://th.wallhaven.cc/small/85/858wek.jpg",
+      "sourceURL": "https://wallhaven.cc/w/858wek",
+      "width": 3840,
+      "height": 2160,
+      "kind": "duo"
     }
   ],
   "live": [
