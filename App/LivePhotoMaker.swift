@@ -27,6 +27,9 @@ enum LivePhotoMaker {
     struct Pair {
         let photo: URL
         let video: URL
+        /// Movie and still size in pixels.
+        let size: CGSize
+        let stillSeconds: Double
     }
 
     enum MakeError: LocalizedError {
@@ -51,14 +54,29 @@ enum LivePhotoMaker {
     /// The Lock Screen rejects a cover frame earlier than about 0.33 s.
     static let minimumCoverTime = 0.5
 
-    /// iPhone Duo inner screen aspect (1878x2670), scaled to the 1920 px long side the Lock Screen accepts.
-    static func outputSize() -> CGSize {
-        let aspect = ScreenCrop.inner.size.width / ScreenCrop.inner.size.height
-        let width = (1920 * aspect / 2).rounded(.down) * 2
-        return CGSize(width: width, height: 1920)
+    /// The largest crop of `source` with `aspect` (width / height), scaled down so the long
+    /// side is at most 1920 px (the Lock Screen's limit). Never upscales. Even sides.
+    static func outputSize(source: CGSize, aspect: CGFloat) -> CGSize {
+        var crop = source
+        if source.width / source.height > aspect {
+            crop.width = source.height * aspect
+        } else {
+            crop.height = source.width / aspect
+        }
+        let scale = min(1, 1920 / max(crop.width, crop.height))
+        let even = { (v: CGFloat) in max(2, (v * scale / 2).rounded(.down) * 2) }
+        return CGSize(width: even(crop.width), height: even(crop.height))
     }
 
-    static func make(from source: URL, seconds: Double) async throws -> Pair {
+    /// Expected output for a catalog video, for button labels.
+    static func expectedSize(width: Int?, height: Int?, aspect: CGFloat) -> CGSize? {
+        guard let width, let height, width > 0, height > 0 else { return nil }
+        return outputSize(source: CGSize(width: width, height: height), aspect: aspect)
+    }
+
+    /// `aspect` is the output width / height: `DuoScreen.innerAspect` for a wide Duo
+    /// Live Photo, `DuoScreen.outerAspect` for the folded screen.
+    static func make(from source: URL, seconds: Double, aspect: CGFloat) async throws -> Pair {
         let asset = AVURLAsset(url: source)
         guard let sourceTrack = try await asset.loadTracks(withMediaType: .video).first else { throw MakeError.noVideoTrack }
         let naturalSize = try await sourceTrack.load(.naturalSize)
@@ -75,7 +93,8 @@ enum LivePhotoMaker {
             throw MakeError.noVideoTrack
         }
         try track.insertTimeRange(CMTimeRange(start: sourceRange.start, duration: clipDuration), of: sourceTrack, at: .zero)
-        let renderSize = outputSize()
+        let upright = CGRect(origin: .zero, size: naturalSize).applying(preferredTransform)
+        let renderSize = outputSize(source: CGSize(width: abs(upright.width), height: abs(upright.height)), aspect: aspect)
         let videoComposition = makeVideoComposition(
             track: track, naturalSize: naturalSize, preferredTransform: preferredTransform,
             renderSize: renderSize, duration: clipDuration
@@ -86,14 +105,72 @@ enum LivePhotoMaker {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let videoURL = dir.appendingPathComponent("\(id).mov")
 
-        let stillTime = try await writeVideo(
+        let stillTime = await sharpestFrameTime(
+            composition: composition, videoComposition: videoComposition, duration: clipDuration
+        )
+        try await writeVideo(
             composition: composition, track: track, videoComposition: videoComposition,
-            renderSize: renderSize, duration: clipDuration, id: id, to: videoURL
+            renderSize: renderSize, stillTime: stillTime, id: id, to: videoURL
         )
         let photoURL = try await writeStill(
             composition: composition, videoComposition: videoComposition, at: stillTime, id: id, in: dir
         )
-        return Pair(photo: photoURL, video: videoURL)
+        return Pair(photo: photoURL, video: videoURL, size: renderSize, stillSeconds: stillTime.seconds)
+    }
+
+    // MARK: Cover frame
+
+    /// The sharpest frame between 0.5 s and the end (variance of the Laplacian on a
+    /// small greyscale copy), snapped to a frame and expressed in the 600 timescale.
+    private static func sharpestFrameTime(
+        composition: AVAsset,
+        videoComposition: AVVideoComposition,
+        duration: CMTime
+    ) async -> CMTime {
+        let generator = AVAssetImageGenerator(asset: composition)
+        generator.videoComposition = videoComposition
+        generator.maximumSize = CGSize(width: 240, height: 240)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+
+        let fps = Double(frameRate)
+        let firstFrame = Int((minimumCoverTime * fps).rounded(.up))
+        let lastFrame = max(firstFrame, Int(duration.seconds * fps) - 2)
+        let step = max(1, (lastFrame - firstFrame) / 10)
+        var best = (frame: max(firstFrame, Int(duration.seconds * fps / 2)), score: -1.0)
+        for frame in stride(from: firstFrame, through: lastFrame, by: step) {
+            let time = CMTime(value: CMTimeValue(frame), timescale: frameRate)
+            guard let image = try? await generator.image(at: time).image else { continue }
+            let score = sharpness(image)
+            if score > best.score { best = (frame, score) }
+        }
+        return CMTimeConvertScale(
+            CMTime(value: CMTimeValue(best.frame), timescale: frameRate), timescale: 600, method: .roundHalfAwayFromZero
+        )
+    }
+
+    private static func sharpness(_ image: CGImage) -> Double {
+        let width = image.width, height = image.height
+        guard width > 2, height > 2 else { return 0 }
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        guard let context = CGContext(
+            data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ) else { return 0 }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var sum = 0.0, sumSquares = 0.0, count = 0.0
+        for y in 1 ..< height - 1 {
+            for x in 1 ..< width - 1 {
+                let i = y * width + x
+                let laplacian = 4 * Double(pixels[i]) - Double(pixels[i - 1]) - Double(pixels[i + 1])
+                    - Double(pixels[i - width]) - Double(pixels[i + width])
+                sum += laplacian
+                sumSquares += laplacian * laplacian
+                count += 1
+            }
+        }
+        let mean = sum / count
+        return sumSquares / count - mean * mean
     }
 
     // MARK: Video
@@ -134,16 +211,16 @@ enum LivePhotoMaker {
         return composition
     }
 
-    /// Writes the movie and returns the cover frame's time.
+    /// Writes the movie with `stillTime` (600 timescale) as the cover frame.
     private static func writeVideo(
         composition: AVAsset,
         track: AVAssetTrack,
         videoComposition: AVVideoComposition,
         renderSize: CGSize,
-        duration: CMTime,
+        stillTime: CMTime,
         id: String,
         to url: URL
-    ) async throws -> CMTime {
+    ) async throws {
         let reader = try AVAssetReader(asset: composition)
         let output = AVAssetReaderVideoCompositionOutput(
             videoTracks: [track],
@@ -159,7 +236,19 @@ enum LivePhotoMaker {
         idItem.identifier = .quickTimeMetadataContentIdentifier
         idItem.dataType = kCMMetadataBaseDataType_UTF8 as String
         idItem.value = id as NSString
-        writer.metadata = [idItem]
+        // The camera also writes a vitality score; Photos uses it to decide whether
+        // the Live Photo plays (Live on by default, listed under Live Photos).
+        let vitality = AVMutableMetadataItem()
+        vitality.keySpace = .quickTimeMetadata
+        vitality.key = "com.apple.quicktime.live-photo.vitality-score" as NSString
+        vitality.dataType = kCMMetadataBaseDataType_Float32 as String
+        vitality.value = NSNumber(value: Float(1.0))
+        let vitalityVersion = AVMutableMetadataItem()
+        vitalityVersion.keySpace = .quickTimeMetadata
+        vitalityVersion.key = "com.apple.quicktime.live-photo.vitality-scoring-version" as NSString
+        vitalityVersion.dataType = kCMMetadataBaseDataType_SInt64 as String
+        vitalityVersion.value = NSNumber(value: Int64(4))
+        writer.metadata = [idItem, vitality, vitalityVersion]
 
         let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.hevc,
@@ -197,13 +286,7 @@ enum LivePhotoMaker {
         guard writer.startWriting() else { throw MakeError.writeFailed(writer.error?.localizedDescription ?? "writer") }
         writer.startSession(atSourceTime: .zero)
 
-        // Cover frame in the middle (never before 0.5 s), snapped to a frame, in the 600 timescale.
         let frameDuration = CMTime(value: 1, timescale: frameRate)
-        let middle = max(minimumCoverTime, duration.seconds / 2)
-        let frameIndex = CMTimeValue((middle * Double(frameRate)).rounded(.down))
-        let stillTime = CMTimeConvertScale(
-            CMTime(value: frameIndex, timescale: frameRate), timescale: 600, method: .roundHalfAwayFromZero
-        )
         guard stillInput.append(try LivePhotoMetadata.stillSample(format: stillFormat, at: stillTime)) else {
             throw MakeError.writeFailed(writer.error?.localizedDescription ?? "still metadata")
         }
@@ -239,7 +322,6 @@ enum LivePhotoMaker {
         guard writer.status == .completed else {
             throw MakeError.writeFailed(writer.error?.localizedDescription ?? "status \(writer.status.rawValue)")
         }
-        return stillTime
     }
 
     // MARK: Still

@@ -55,6 +55,9 @@ const size = (body) => {
   const m = body.match(/(\d{3,5})x(\d{3,5})/);
   return m ? { width: +m[1], height: +m[2] } : {};
 };
+/** "duo": wide art for iPhone Duo (the unfolded inner screen, 2670x1878, shows all of it); else "portrait". */
+const kindOf = (front, width, height) =>
+  front.kind === "duo" || (width && height && width / height >= 1.2) ? "duo" : "portrait";
 const stripPrefix = (title, prefix) => title.replace(new RegExp(`^${prefix}\\s*-\\s*`, "i"), "").trim();
 const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
@@ -81,8 +84,9 @@ async function politeFetch(url, init = {}) {
 /** { videoURL (full download), previewURL (small og:video), posterURL } */
 async function resolveVideo(sourceURL) {
   const cached = previousBySource.get(sourceURL);
-  if (cached?.videoURL) {
-    return { videoURL: cached.videoURL, previewURL: cached.previewURL, posterURL: cached.posterURL };
+  if (cached?.videoURL && cached.videoWidth) {
+    const { videoURL, previewURL, posterURL, videoWidth, videoHeight } = cached;
+    return { videoURL, previewURL, posterURL, videoWidth, videoHeight };
   }
   if (noFetch) return {};
   const res = await politeFetch(sourceURL);
@@ -91,7 +95,12 @@ async function resolveVideo(sourceURL) {
   const abs = (u) => (u ? new URL(u, sourceURL).href : null);
   const previewURL = abs(html.match(/content="?([^"\s>]+\.mp4)"?\s+property="?og:video/)?.[1]);
   const posterURL = abs(html.match(/content="?([^"\s>]+\.jpg)"?\s+property="?og:image/)?.[1]);
-  const dl = html.match(/href="?(\/dl\/[a-z0-9]+\/\d+)\/?"?/)?.[1];
+  // Every download link with its size ("... 1920x1080 mp4 file"); take the largest.
+  const links = [...html.matchAll(/href="?(\/dl\/[a-z0-9]+\/\d+)\/?"?[\s\S]*?(\d{3,4})x(\d{3,4}) mp4 file/g)]
+    .map((m) => ({ path: m[1], width: +m[2], height: +m[3] }))
+    .sort((a, b) => b.width * b.height - a.width * a.height);
+  const best = links[0];
+  const dl = best?.path ?? html.match(/href="?(\/dl\/[a-z0-9]+\/\d+)\/?"?/)?.[1];
   let videoURL = null;
   if (dl) {
     // /dl/<quality>/<id>/ serves the file directly (video/mp4)
@@ -99,7 +108,13 @@ async function resolveVideo(sourceURL) {
     const head = await politeFetch(url, { method: "HEAD", redirect: "follow" });
     if (head.ok && (head.headers.get("content-type") ?? "").startsWith("video/")) videoURL = head.url || url;
   }
-  return { videoURL: videoURL ?? previewURL, previewURL: previewURL ?? videoURL, posterURL };
+  return {
+    videoURL: videoURL ?? previewURL,
+    previewURL: previewURL ?? videoURL,
+    posterURL,
+    videoWidth: videoURL ? best?.width ?? null : null,
+    videoHeight: videoURL ? best?.height ?? null : null,
+  };
 }
 
 // ---------- images ----------
@@ -137,6 +152,7 @@ const wallpapers = approvedFolders("Wallpaper").map((d) => ({
   ) ?? null,
   sourceURL: field(d.body, "Source page"),
   ...size(d.body),
+  kind: kindOf(d.front, size(d.body).width, size(d.body).height),
 })).filter((w) => w.imageURL);
 
 async function videoItems(prefix, titlePrefix) {
@@ -150,12 +166,26 @@ async function videoItems(prefix, titlePrefix) {
     } catch (e) {
       console.warn(`warn: ${e.message}`);
     }
+    // motionbgs serves the same wallpaper wide (desktop page, same id): used for Duo live wallpapers
+    let wide = previousBySource.get(sourceURL)?.wide ?? null;
+    if (!wide && !noFetch && /motionbgs\.com\/mobile\//.test(sourceURL)) {
+      try {
+        const w = await resolveVideo(sourceURL.replace("/mobile/", "/"));
+        if (w.videoWidth && w.videoWidth > w.videoHeight) {
+          wide = { videoURL: w.videoURL, videoWidth: w.videoWidth, videoHeight: w.videoHeight };
+        }
+      } catch (e) {
+        console.warn(`warn: wide ${e.message}`);
+      }
+    }
     out.push({
+      ...(wide ? { wide } : {}),
       id: slugify(d.slug),
       title: stripPrefix(d.front.title ?? d.slug, titlePrefix),
       sourceURL,
       ...video,
       ...size(d.body),
+      kind: kindOf(d.front, video.videoWidth ?? size(d.body).width, video.videoHeight ?? size(d.body).height),
     });
   }
   return out;

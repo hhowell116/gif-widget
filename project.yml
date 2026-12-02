@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.2.1"
-    CURRENT_PROJECT_VERSION: "5"
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "6"
     TARGETED_DEVICE_FAMILY: "1"
     # Unsigned build; Sideloadly signs with your Apple ID.
     CODE_SIGN_STYLE: Manual
@@ -44,8 +44,12 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         NSPhotoLibraryAddUsageDescription: Saves wallpapers and Live Photos you choose to your photo library.
+        NSPhotoLibraryUsageDescription: Reads back the Live Photos this app saves to check they were stored as Live Photos. Choose "Limit Access" to share nothing else.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationPortraitUpsideDown
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.hhowell116.gifwidget

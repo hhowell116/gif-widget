@@ -28,6 +28,17 @@ struct Catalog: Codable {
         var sourceURL: URL?
         var width: Int?
         var height: Int?
+        /// "duo" (wide, for the unfolded inner screen) or "portrait".
+        var kind: String?
+
+        var isDuo: Bool { kind == "duo" }
+    }
+
+    /// A downloadable video and its pixel size.
+    struct VideoSource: Codable, Hashable {
+        var videoURL: URL
+        var videoWidth: Int?
+        var videoHeight: Int?
     }
 
     struct VideoItem: Codable, Identifiable, Hashable {
@@ -41,6 +52,14 @@ struct Catalog: Codable {
         var posterURL: URL?
         var width: Int?
         var height: Int?
+        /// Size of `videoURL` (best resolution on the source page).
+        var videoWidth: Int?
+        var videoHeight: Int?
+        var kind: String?
+        /// Wide version of the same wallpaper (Duo inner screen), if the site has one.
+        var wide: VideoSource?
+
+        var isDuo: Bool { kind == "duo" }
     }
 
     struct Layout: Codable, Identifiable, Hashable {

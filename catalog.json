@@ -9,7 +9,8 @@
       "thumbURL": "https://th.wallhaven.cc/small/0w/0wvj2x.jpg",
       "sourceURL": "https://wallhaven.cc/w/0wvj2x",
       "width": 1440,
-      "height": 2193
+      "height": 2193,
+      "kind": "portrait"
     },
     {
       "id": "3z9xl9",
@@ -18,7 +19,8 @@
       "thumbURL": "https://th.wallhaven.cc/small/3z/3z9xl9.jpg",
       "sourceURL": "https://wallhaven.cc/w/3z9xl9",
       "width": 1920,
-      "height": 2702
+      "height": 2702,
+      "kind": "portrait"
     },
     {
       "id": "5y7g51",
@@ -27,7 +29,8 @@
       "thumbURL": "https://th.wallhaven.cc/small/5y/5y7g51.jpg",
       "sourceURL": "https://wallhaven.cc/w/5y7g51",
       "width": 2160,
-      "height": 4096
+      "height": 4096,
+      "kind": "portrait"
     },
     {
       "id": "6d2y86",
@@ -36,7 +39,8 @@
       "thumbURL": "https://th.wallhaven.cc/small/6d/6d2y86.jpg",
       "sourceURL": "https://wallhaven.cc/w/6d2y86",
       "width": 1472,
-      "height": 2616
+      "height": 2616,
+      "kind": "portrait"
     },
     {
       "id": "6odvp6",
@@ -45,7 +49,8 @@
       "thumbURL": "https://th.wallhaven.cc/small/6o/6odvp6.jpg",
       "sourceURL": "https://wallhaven.cc/w/6odvp6",
       "width": 2160,
-      "height": 3840
+      "height": 3840,
+      "kind": "portrait"
     },
     {
       "id": "73q3k9",
@@ -54,7 +59,8 @@
       "thumbURL": "https://th.wallhaven.cc/small/73/73q3k9.jpg",
       "sourceURL": "https://wallhaven.cc/w/73q3k9",
       "width": 1964,
-      "height": 2930
+      "height": 2930,
+      "kind": "portrait"
     },
     {
       "id": "exk12k",
@@ -63,7 +69,8 @@
       "thumbURL": "https://th.wallhaven.cc/small/ex/exk12k.jpg",
       "sourceURL": "https://wallhaven.cc/w/exk12k",
       "width": 2536,
-      "height": 4604
+      "height": 4604,
+      "kind": "portrait"
     },
     {
       "id": "gjkpqe",
@@ -72,7 +79,8 @@
       "thumbURL": "https://th.wallhaven.cc/small/gj/gjkpqe.jpg",
       "sourceURL": "https://wallhaven.cc/w/gjkpqe",
       "width": 4828,
-      "height": 6710
+      "height": 6710,
+      "kind": "portrait"
     },
     {
       "id": "jx52lq",
@@ -81,7 +89,8 @@
       "thumbURL": "https://th.wallhaven.cc/small/jx/jx52lq.jpg",
       "sourceURL": "https://wallhaven.cc/w/jx52lq",
       "width": 1622,
-      "height": 2883
+      "height": 2883,
+      "kind": "portrait"
     },
     {
       "id": "kwk88q",
@@ -90,7 +99,8 @@
       "thumbURL": "https://th.wallhaven.cc/small/kw/kwk88q.jpg",
       "sourceURL": "https://wallhaven.cc/w/kwk88q",
       "width": 1920,
-      "height": 2716
+      "height": 2716,
+      "kind": "portrait"
     },
     {
       "id": "lqo8wp",
@@ -99,7 +109,8 @@
       "thumbURL": "https://th.wallhaven.cc/small/lq/lqo8wp.jpg",
       "sourceURL": "https://wallhaven.cc/w/lqo8wp",
       "width": 3212,
-      "height": 4559
+      "height": 4559,
+      "kind": "portrait"
     },
     {
       "id": "p8we8e",
@@ -108,7 +119,8 @@
       "thumbURL": "https://th.wallhaven.cc/small/p8/p8we8e.jpg",
       "sourceURL": "https://wallhaven.cc/w/p8we8e",
       "width": 1500,
-      "height": 2365
+      "height": 2365,
+      "kind": "portrait"
     },
     {
       "id": "vg7m65",
@@ -117,7 +129,8 @@
       "thumbURL": "https://th.wallhaven.cc/small/vg/vg7m65.jpg",
       "sourceURL": "https://wallhaven.cc/w/vg7m65",
       "width": 6828,
-      "height": 10220
+      "height": 10220,
+      "kind": "portrait"
     },
     {
       "id": "w5o9ep",
@@ -126,7 +139,8 @@
       "thumbURL": "https://th.wallhaven.cc/small/w5/w5o9ep.jpg",
       "sourceURL": "https://wallhaven.cc/w/w5o9ep",
       "width": 2626,
-      "height": 3908
+      "height": 3908,
+      "kind": "portrait"
     },
     {
       "id": "z8zyyv",
@@ -135,89 +149,154 @@
       "thumbURL": "https://th.wallhaven.cc/small/z8/z8zyyv.jpg",
       "sourceURL": "https://wallhaven.cc/w/z8zyyv",
       "width": 1456,
-      "height": 2296
+      "height": 2296,
+      "kind": "portrait"
     }
   ],
   "live": [
     {
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/hd/2751/",
+        "videoWidth": 1920,
+        "videoHeight": 1080
+      },
       "id": "berserk-eclipse",
       "title": "Berserk: Berserk Eclipse",
       "sourceURL": "https://motionbgs.com/mobile/berserk-eclipse",
       "videoURL": "https://motionbgs.com/dl/mhd/2751/",
       "previewURL": "https://motionbgs.com/media/2751/berserk-eclipse.960x540.mp4",
       "posterURL": "https://motionbgs.com/media/2751/berserk-eclipse.jpg",
+      "videoWidth": 720,
+      "videoHeight": 1280,
       "width": 720,
-      "height": 1280
+      "height": 1280,
+      "kind": "portrait"
     },
     {
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/4k/9854/",
+        "videoWidth": 3840,
+        "videoHeight": 2160
+      },
       "id": "crimson-eclipse-knight-guts",
       "title": "Berserk: Crimson Eclipse Knight Guts",
       "sourceURL": "https://motionbgs.com/mobile/crimson-eclipse-knight-guts",
       "videoURL": "https://motionbgs.com/dl/mhd/9854/",
       "previewURL": "https://motionbgs.com/media/9854/crimson-eclipse-knight-guts.960x540.mp4",
       "posterURL": "https://motionbgs.com/media/9854/crimson-eclipse-knight-guts.3840x2160.jpg",
+      "videoWidth": 720,
+      "videoHeight": 1280,
       "width": 720,
-      "height": 1280
+      "height": 1280,
+      "kind": "portrait"
     },
     {
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/4k/5971/",
+        "videoWidth": 3840,
+        "videoHeight": 2160
+      },
       "id": "gojo-hollow-purple",
       "title": "Jujutsu Kaisen: Gojo Hollow Purple",
       "sourceURL": "https://motionbgs.com/mobile/gojo-hollow-purple",
       "videoURL": "https://motionbgs.com/dl/mhd/5971/",
       "previewURL": "https://motionbgs.com/media/5971/gojo-hollow-purple.960x540.mp4",
       "posterURL": "https://motionbgs.com/media/5971/gojo-hollow-purple.jpg",
+      "videoWidth": 720,
+      "videoHeight": 1280,
       "width": 720,
-      "height": 1280
+      "height": 1280,
+      "kind": "portrait"
     },
     {
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/4k/7861/",
+        "videoWidth": 3840,
+        "videoHeight": 2160
+      },
       "id": "kaneki-abyss",
       "title": "Tokyo Ghoul: Kaneki Inner Abyss",
       "sourceURL": "https://motionbgs.com/mobile/kaneki-abyss",
       "videoURL": "https://motionbgs.com/dl/mhd/7861/",
       "previewURL": "https://motionbgs.com/media/7861/kaneki-abyss.960x540.mp4",
       "posterURL": "https://motionbgs.com/media/7861/kaneki-abyss.3840x2160.jpg",
+      "videoWidth": 720,
+      "videoHeight": 1280,
       "width": 720,
-      "height": 1280
+      "height": 1280,
+      "kind": "portrait"
     },
     {
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/4k/9242/",
+        "videoWidth": 3840,
+        "videoHeight": 2160
+      },
       "id": "satoru-gojo-void-master",
       "title": "Jujutsu Kaisen: Satoru Gojo Void Master",
       "sourceURL": "https://motionbgs.com/mobile/satoru-gojo-void-master",
       "videoURL": "https://motionbgs.com/dl/mhd/9242/",
       "previewURL": "https://motionbgs.com/media/9242/satoru-gojo-void-master.960x540.mp4",
       "posterURL": "https://motionbgs.com/media/9242/satoru-gojo-void-master.3840x2160.jpg",
+      "videoWidth": 720,
+      "videoHeight": 1280,
       "width": 720,
-      "height": 1280
+      "height": 1280,
+      "kind": "portrait"
     },
     {
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/4k/7905/",
+        "videoWidth": 3840,
+        "videoHeight": 2160
+      },
       "id": "sukunas-wrath",
       "title": "Jujutsu Kaisen: Sukuna's Wrath",
       "sourceURL": "https://motionbgs.com/mobile/sukunas-wrath",
       "videoURL": "https://motionbgs.com/dl/mhd/7905/",
       "previewURL": "https://motionbgs.com/media/7905/sukunas-wrath.960x540.mp4",
       "posterURL": "https://motionbgs.com/media/7905/sukunas-wrath.3840x2160.jpg",
+      "videoWidth": 720,
+      "videoHeight": 1280,
       "width": 720,
-      "height": 1280
+      "height": 1280,
+      "kind": "portrait"
     },
     {
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/4k/9304/",
+        "videoWidth": 3840,
+        "videoHeight": 2160
+      },
       "id": "toji-fushiguro-blade-strike",
       "title": "Jujutsu Kaisen: Toji Fushiguro Blade Strike",
       "sourceURL": "https://motionbgs.com/mobile/toji-fushiguro-blade-strike",
       "videoURL": "https://motionbgs.com/dl/mhd/9304/",
       "previewURL": "https://motionbgs.com/media/9304/toji-fushiguro-blade-strike.960x540.mp4",
       "posterURL": "https://motionbgs.com/media/9304/toji-fushiguro-blade-strike.3840x2160.jpg",
+      "videoWidth": 720,
+      "videoHeight": 1280,
       "width": 720,
-      "height": 1280
+      "height": 1280,
+      "kind": "portrait"
     },
     {
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/4k/10331/",
+        "videoWidth": 3840,
+        "videoHeight": 2160
+      },
       "id": "wallhack-berserk",
       "title": "Berserk: Wallhack Berserk",
       "sourceURL": "https://motionbgs.com/mobile/wallhack-berserk",
       "videoURL": "https://motionbgs.com/dl/mhd/10331/",
       "previewURL": "https://motionbgs.com/media/10331/wallhack-berserk.960x540.mp4",
       "posterURL": "https://motionbgs.com/media/10331/wallhack-berserk.3840x2160.jpg",
+      "videoWidth": 720,
+      "videoHeight": 1280,
       "width": 720,
-      "height": 1280
+      "height": 1280,
+      "kind": "portrait"
     }
   ],
   "clips": [
@@ -228,8 +307,11 @@
       "videoURL": "https://motionbgs.com/dl/hd/333/",
       "previewURL": "https://motionbgs.com/media/333/cyberpunk-nissan-180sx.960x540.mp4",
       "posterURL": "https://motionbgs.com/media/333/cyberpunk-nissan-180sx.jpg",
+      "videoWidth": 1920,
+      "videoHeight": 1080,
       "width": 960,
-      "height": 540
+      "height": 540,
+      "kind": "duo"
     },
     {
       "id": "ae86-fuji-sunset",
@@ -238,8 +320,11 @@
       "videoURL": "https://motionbgs.com/dl/4k/680/",
       "previewURL": "https://motionbgs.com/media/680/initial-d.960x540.mp4",
       "posterURL": "https://motionbgs.com/media/680/initial-d.jpg",
+      "videoWidth": 3840,
+      "videoHeight": 2160,
       "width": 960,
-      "height": 540
+      "height": 540,
+      "kind": "duo"
     },
     {
       "id": "drift-white-chaser",
@@ -248,8 +333,11 @@
       "videoURL": "https://motionbgs.com/dl/4k/6200/",
       "previewURL": "https://motionbgs.com/media/6200/white-toyota-drifting.960x540.mp4",
       "posterURL": "https://motionbgs.com/media/6200/white-toyota-drifting.jpg",
+      "videoWidth": 3840,
+      "videoHeight": 2160,
       "width": 960,
-      "height": 540
+      "height": 540,
+      "kind": "duo"
     },
     {
       "id": "r32-rocket-bunny-night",
@@ -258,8 +346,11 @@
       "videoURL": "https://motionbgs.com/dl/4k/2535/",
       "previewURL": "https://motionbgs.com/media/2535/nissan-gt-r32-rocket-bunny.960x540.mp4",
       "posterURL": "https://motionbgs.com/media/2535/nissan-gt-r32-rocket-bunny.jpg",
+      "videoWidth": 3840,
+      "videoHeight": 2160,
       "width": 960,
-      "height": 540
+      "height": 540,
+      "kind": "duo"
     },
     {
       "id": "supra-anime-rain",
@@ -268,8 +359,11 @@
       "videoURL": "https://motionbgs.com/dl/4k/7541/",
       "previewURL": "https://motionbgs.com/media/7541/anime-jdm.960x540.mp4",
       "posterURL": "https://motionbgs.com/media/7541/anime-jdm.3840x2160.jpg",
+      "videoWidth": 3840,
+      "videoHeight": 2160,
       "width": 960,
-      "height": 540
+      "height": 540,
+      "kind": "duo"
     }
   ],
   "layouts": [

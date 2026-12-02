@@ -55,9 +55,12 @@ downloaded on the phone; this repo never redistributes them. Layout mockups in
 - `node tools/build-catalog.mjs <review-dir>` rebuilds it from approved review notes
   (frontmatter `status: "approved"`). It resolves motionbgs video links politely
   (1.5 s between requests) and reuses links it already resolved.
-- Wallpapers tab: save centre crops for the inner (1878x2670) or outer (1398x2034) screen,
-  or turn a live wallpaper into a Live Photo (still + MOV paired by content identifier)
-  for the Lock Screen.
+- Wallpapers tab (iPhone Duo): one wallpaper serves both screens, so **Save for Duo** writes a
+  2670x1878 image (unfolded inner screen shows it all, the folded outer screen shows the middle;
+  portrait art is centred on a blurred fill of itself). **Save outer only** writes 1398x2034.
+  Live wallpapers become Lock Screen Live Photos: wide Duo version (up to 1920x1350, from the
+  site's wide/4K video) or portrait outer version, never upscaled, HEVC 30 fps, sharpest frame
+  as the cover. The app reads the saved asset back and shows whether Photos marked it Live.
 - Widget clips: pick a clip as the widget's **Source**. The widget extension downloads
   the MP4 itself, keeps 30 frames (2.5 s at 12 fps) as JPEGs in its own cache, and plays
   them like a GIF. No App Group needed.

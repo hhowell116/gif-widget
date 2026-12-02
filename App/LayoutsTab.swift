@@ -44,7 +44,7 @@ struct LayoutDetail: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
                 if let wallpaper = store.wallpaper(id: layout.wallpaperId) {
-                    NavigationLink { WallpaperDetail(item: wallpaper) } label: {
+                    NavigationLink { WallpaperPager(items: store.catalog.wallpapers, selection: wallpaper.id) } label: {
                         Label("Open wallpaper: \(wallpaper.title)", systemImage: "photo").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
