@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.1"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "3"
     TARGETED_DEVICE_FAMILY: "1"
     # Unsigned build; Sideloadly signs with your Apple ID.
     CODE_SIGN_STYLE: Manual
@@ -40,6 +40,7 @@ targets:
       properties:
         CFBundleDisplayName: GIF Widget
         UILaunchScreen: {}
+        NSPhotoLibraryAddUsageDescription: Saves wallpapers and Live Photos you choose to your photo library.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
     settings:

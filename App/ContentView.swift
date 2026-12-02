@@ -2,52 +2,51 @@
 //  ContentView.swift
 //  GIFWidget
 //
-//  Previews the bundled GIFs and explains how to add the widget.
-//
 
 import SwiftUI
 
 struct ContentView: View {
-    private let items = GIFLibrary.all
+    @StateObject private var store = CatalogStore()
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section("Add the widget") {
-                    Label("Long-press the Home Screen and tap Edit > Add Widget.", systemImage: "1.circle")
-                    Label("Search for GIF Widget and pick a size.", systemImage: "2.circle")
-                    Label("Long-press the widget > Edit Widget to choose a GIF.", systemImage: "3.circle")
-                    Label("Widget black or frozen? Set Mode to Debug or Rotation test and send a screenshot.", systemImage: "ladybug")
-                }
-
-                Section("Bundled GIFs (\(items.count))") {
-                    if items.isEmpty {
-                        Text("No GIFs found. Add .gif files to the repo's gifs/ folder and rebuild.")
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(items) { item in
-                        HStack(spacing: 16) {
-                            GIFPreview(url: item.url)
-                                .frame(width: 72, height: 72)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            Text(item.displayName)
-                        }
-                        .padding(.vertical, 4)
-                    }
-                }
-
-                Section {
-                    Text("Sideloaded with a free Apple ID, the app expires after 7 days. Re-sign it in Sideloadly to keep the widget.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .navigationTitle("GIF Widget")
+        TabView {
+            WidgetsTab()
+                .tabItem { Label("Widgets", systemImage: "square.grid.2x2") }
+            WallpapersTab()
+                .tabItem { Label("Wallpapers", systemImage: "photo.on.rectangle") }
+            LayoutsTab()
+                .tabItem { Label("Layouts", systemImage: "rectangle.3.group") }
+            AboutTab()
+                .tabItem { Label("About", systemImage: "info.circle") }
         }
+        .environmentObject(store)
+        .task { await store.refresh() }
     }
 }
 
-/// In-app preview. The app is a normal process, so a TimelineView drives playback
+@MainActor
+final class CatalogStore: ObservableObject {
+    @Published var catalog: Catalog = CatalogClient.cached() ?? .empty
+    @Published var isLoading = false
+    @Published var lastError: String?
+
+    func refresh() async {
+        isLoading = true
+        defer { isLoading = false }
+        if let fresh = await CatalogClient.fetch() {
+            catalog = fresh
+            lastError = nil
+        } else {
+            lastError = "Could not download the catalog. Showing the cached copy."
+        }
+    }
+
+    func wallpaper(id: String?) -> Catalog.Wallpaper? {
+        catalog.wallpapers.first { $0.id == id }
+    }
+}
+
+/// In-app GIF preview. The app is a normal process, so a TimelineView drives playback
 /// here; the widget uses the clock-hand effect instead.
 struct GIFPreview: View {
     let url: URL
@@ -79,5 +78,23 @@ struct GIFPreview: View {
             t -= d
         }
         return gif.frames.count - 1
+    }
+}
+
+/// Remote image with a grey placeholder.
+struct RemoteImage: View {
+    let url: URL?
+    var contentMode: ContentMode = .fill
+
+    var body: some View {
+        AsyncImage(url: url) { phase in
+            if let image = phase.image {
+                image.resizable().aspectRatio(contentMode: contentMode)
+            } else if phase.error != nil {
+                Color.secondary.opacity(0.2).overlay(Image(systemName: "exclamationmark.triangle"))
+            } else {
+                Color.secondary.opacity(0.2).overlay(ProgressView())
+            }
+        }
     }
 }

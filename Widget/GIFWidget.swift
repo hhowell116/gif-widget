@@ -27,26 +27,51 @@ struct GIFProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: SelectGIFIntent, in context: Context) async -> GIFEntry {
-        makeEntry(for: configuration, in: context)
+        await makeEntry(for: configuration, in: context)
     }
 
     func timeline(for configuration: SelectGIFIntent, in context: Context) async -> Timeline<GIFEntry> {
         // The animation runs from the clock-hand effect, so one entry is enough.
-        Timeline(entries: [makeEntry(for: configuration, in: context)], policy: .never)
+        // A clip that failed to download retries in 15 minutes.
+        let entry = await makeEntry(for: configuration, in: context)
+        let retry = entry.gif == nil && configuration.gif?.clipID != nil && entry.mode != .rotationTest
+        return Timeline(entries: [entry], policy: retry ? .after(.now.addingTimeInterval(15 * 60)) : .never)
     }
 
-    private func makeEntry(for configuration: SelectGIFIntent, in context: Context) -> GIFEntry {
+    private func makeEntry(for configuration: SelectGIFIntent, in context: Context) async -> GIFEntry {
         let mode = configuration.mode
         var entry = GIFEntry(date: .now, mode: mode)
-        let item = GIFLibrary.item(id: configuration.gif?.id)
-        entry.name = item?.displayName ?? ""
+        let clipID = configuration.gif?.clipID
+        let item = clipID == nil ? GIFLibrary.item(id: configuration.gif?.id) : nil
+        entry.name = item?.displayName ?? configuration.gif?.title ?? ""
 
         // Enough pixels for a sharp aspect-fill at 2x; the budget may lower it further.
         let longest = max(context.displaySize.width, context.displaySize.height)
         let maxPixelSize = min(720, Int(max(longest, 158) * 2))
 
         let start = Date()
-        if let item, mode != .rotationTest {
+        var clipLine: String?
+        if let clipID {
+            if mode != .rotationTest {
+                var catalog = CatalogClient.cached()
+                if catalog?.clips.contains(where: { $0.id == clipID }) != true {
+                    catalog = await CatalogClient.fetch(timeout: 8)
+                }
+                if let clip = catalog?.clips.first(where: { $0.id == clipID }) {
+                    do {
+                        let result = try await ClipFrames.load(clip: clip, memoryBudget: Self.memoryBudget)
+                        entry.gif = mode == .still
+                            ? DecodedGIF(frames: Array(result.gif.frames.prefix(1)), durations: [1])
+                            : result.gif
+                        clipLine = "clip \(clipID): \(result.cacheHit ? "cached" : "downloaded in \(result.downloadMs) ms")"
+                    } catch {
+                        entry.error = "clip: \(error.localizedDescription)"
+                    }
+                } else {
+                    entry.error = catalog == nil ? "catalog not downloaded (offline?)" : "clip \(clipID) not in catalog"
+                }
+            }
+        } else if let item, mode != .rotationTest {
             do {
                 entry.gif = try GIFDecoder.decode(
                     url: item.url,
@@ -57,7 +82,7 @@ struct GIFProvider: AppIntentTimelineProvider {
             } catch {
                 entry.error = error.localizedDescription
             }
-        } else if item == nil {
+        } else if item == nil && clipID == nil {
             entry.error = "no GIFs found in bundle"
         }
 
@@ -70,8 +95,9 @@ struct GIFProvider: AppIntentTimelineProvider {
                 "family \(context.family) \(Int(context.displaySize.width))x\(Int(context.displaySize.height))pt",
                 "bundle \(Bundle.main.bundleURL.lastPathComponent)",
                 "gifs dir: \(gifsDir == nil ? "NOT FOUND" : "found"), \(GIFLibrary.all.count) gif(s)",
-                "selected: \(configuration.gif?.id ?? "none") -> \(item?.url.lastPathComponent ?? "nil")",
+                "selected: \(configuration.gif?.id ?? "none") -> \(item?.url.lastPathComponent ?? (clipID == nil ? "nil" : "catalog clip"))",
             ]
+            if let clipLine { lines.append(clipLine) }
             if let gif = entry.gif {
                 lines += [
                     "frames \(gif.frames.count)/\(gif.sourceFrameCount), failed \(gif.failedFrames)",
