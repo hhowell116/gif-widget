@@ -83,6 +83,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Re-runs (or a manual dispatch on the tag) replace the asset instead of failing
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" GIFWidget.ipa --clobber
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" GIFWidget.ipa \
             --title "GIF Widget $GITHUB_REF_NAME" \
             --notes "Unsigned IPA. Sideload with Sideloadly (see README)."
