@@ -34,6 +34,14 @@ enum PhotoSaver {
         }
     }
 
+    /// Saves a plain video (for converting in another app such as intoLive).
+    static func saveVideo(_ url: URL) async throws {
+        try await ensureAccess()
+        try await PHPhotoLibrary.shared().performChanges {
+            PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: url, options: nil)
+        }
+    }
+
     /// Saves a still + MOV pair (matching content identifier) as one Live Photo.
     static func saveLivePhoto(photo: URL, video: URL) async throws {
         try await ensureAccess()

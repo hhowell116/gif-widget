@@ -169,6 +169,14 @@ struct LiveWallpaperDetail: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(busy || item.videoURL == nil)
 
+                Button {
+                    Task { await saveVideoOnly() }
+                } label: {
+                    Label("Save video only", systemImage: "film").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .disabled(busy || item.videoURL == nil)
+
                 if let status { Text(status).font(.footnote).foregroundStyle(.secondary) }
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -189,6 +197,21 @@ struct LiveWallpaperDetail: View {
         }
         .navigationTitle(item.title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Fallback: the full video, to turn into a Live Photo with intoLive.
+    private func saveVideoOnly() async {
+        guard let url = item.videoURL else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            status = "Downloading video..."
+            let file = try await Caches.download(url, into: "live-downloads", fallbackExtension: "mp4", timeout: 120)
+            try await PhotoSaver.saveVideo(file)
+            status = "Saved the video to Photos. Open it in intoLive to make a Live Photo."
+        } catch {
+            status = "Failed: \(error.localizedDescription)"
+        }
     }
 
     private func make() async {

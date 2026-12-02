@@ -104,6 +104,9 @@ open GIFWidget.xcodeproj
   playback approach used in `AnimatedGIFView.swift`.
 - [brycebostwick/WidgetAnimation](https://github.com/brycebostwick/WidgetAnimation), MIT. The
   original research into animating widgets.
+- [BuddhaNag12/glitter-live](https://github.com/BuddhaNag12/glitter-live), MIT. The Live Photo
+  timed metadata the Lock Screen needs for motion wallpapers (`App/LivePhotoMetadata.swift`,
+  see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 - [octree/ClockHandRotationKit](https://github.com/octree/ClockHandRotationKit), the
   predecessor of ClockHandKit.
 
