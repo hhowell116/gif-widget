@@ -173,7 +173,8 @@ final class LivePhotoMakerTests: XCTestCase {
     /// Mean absolute luma difference between consecutive frames (small greyscale copies).
     private func consecutiveDifferences(_ movie: URL) async throws -> [Double] {
         let asset = AVURLAsset(url: movie)
-        let track = try await XCTUnwrap(asset.loadTracks(withMediaType: .video).first)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let track = try XCTUnwrap(tracks.first)
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
