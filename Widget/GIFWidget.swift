@@ -189,9 +189,9 @@ struct GIFWidgetView: View {
             if let frame = entry.gif?.frames.first {
                 ZStack {
                     if let base = entry.base {
-                        Image(uiImage: base).resizable().interpolation(.high).scaledToFill()
+                        Image(uiImage: base).resizable().interpolation(.high).fullColorInWidget().scaledToFill()
                     }
-                    Image(uiImage: frame).resizable().interpolation(.high).scaledToFill()
+                    Image(uiImage: frame).resizable().interpolation(.high).fullColorInWidget().scaledToFill()
                 }
             } else {
                 MessageView(entry: entry)
@@ -233,9 +233,21 @@ struct MessageView: View {
 
 struct DebugView: View {
     var lines: [String]
+    /// fullColor normally; accented = tinted Home Screen, vibrant = Lock Screen.
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    private var modeName: String {
+        switch renderingMode {
+        case .fullColor: return "fullColor"
+        case .accented: return "accented (tinted/clear Home Screen)"
+        case .vibrant: return "vibrant"
+        default: return "\(renderingMode)"
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
+            Text("rendering: \(modeName)").lineLimit(2)
             ForEach(lines.indices, id: \.self) { i in
                 Text(lines[i])
                     .lineLimit(2)
@@ -294,6 +306,8 @@ struct GIFWidget: Widget {
         .description("Loops a GIF on your Home Screen.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
+        // The GIF is the content; don't let the system swap the background out.
+        .containerBackgroundRemovable(false)
     }
 }
 

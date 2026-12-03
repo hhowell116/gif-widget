@@ -88,6 +88,7 @@ struct AnimatedGIFView: View {
                 Image(uiImage: base)
                     .resizable()
                     .interpolation(.high)
+                    .fullColorInWidget()
                     .scaledToFill()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
@@ -106,8 +107,23 @@ struct AnimatedGIFView: View {
         Image(uiImage: gif.frames[i])
             .resizable()
             .interpolation(.high)
+            .fullColorInWidget()
             .scaledToFill()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
+    }
+}
+
+extension Image {
+    /// Keeps the picture in full colour when the Home Screen uses tinted or clear
+    /// widgets (iOS 18+). Without it WidgetKit renders images as flat tint, which
+    /// shows as a dark/gradient tile.
+    @ViewBuilder
+    func fullColorInWidget() -> some View {
+        if #available(iOS 18.0, *) {
+            self.widgetAccentedRenderingMode(.fullColor)
+        } else {
+            self
+        }
     }
 }
