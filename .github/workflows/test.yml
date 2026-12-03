@@ -22,7 +22,7 @@ concurrency:
 jobs:
   test:
     runs-on: ${{ inputs.runner || 'macos-26' }}
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       # The image ships iOS 26.5 simulator runtimes; Xcode 26.6 does not list them as destinations.
       DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
@@ -99,7 +99,7 @@ jobs:
             -project GIFWidget.xcodeproj -scheme GIFWidget \
             -destination "id=$IPHONE" -destination "id=$IPAD" \
             -resultBundlePath TestResults.xcresult \
-            -parallel-testing-enabled NO \
+            -parallel-testing-enabled NO \n            -disable-concurrent-destination-testing \
             "${ONLY[@]}" \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
             > test.log 2>&1 || true

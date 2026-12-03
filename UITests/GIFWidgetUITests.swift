@@ -88,8 +88,11 @@ final class GIFWidgetUITests: XCTestCase {
     private func waitForStatus(_ id: String, containing markers: [String], timeout: TimeInterval) -> TimeInterval {
         let start = Date()
         let status = app.staticTexts[id].firstMatch
+        var polls = 0
         while Date().timeIntervalSince(start) < timeout {
-            handleSystemAlerts()
+            // Querying SpringBoard is expensive: check for system alerts every 5 s only.
+            if polls % 10 == 5 { handleSystemAlerts() }
+            polls += 1
             if status.exists, markers.contains(where: { status.label.contains($0) }) { break }
             Thread.sleep(forTimeInterval: 0.5)
         }
