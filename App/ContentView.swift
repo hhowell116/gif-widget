@@ -27,9 +27,13 @@ struct ContentView: View {
             // UI tests only: Now Playing state readable from any tab.
             if MemoryMonitor.isUITest {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text(MPNowPlayingInfoCenter.default().nowPlayingInfo == nil ? "nowplaying none" : "nowplaying set")
-                        .font(.system(size: 8))
-                        .accessibilityIdentifier("test.nowPlaying")
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(Breadcrumbs.lastExport)
+                            .accessibilityIdentifier("test.lastExport")
+                        Text(MPNowPlayingInfoCenter.default().nowPlayingInfo == nil ? "nowplaying none" : "nowplaying set")
+                            .accessibilityIdentifier("test.nowPlaying")
+                    }
+                    .font(.system(size: 8))
                 }
                 .allowsHitTesting(false)
             }

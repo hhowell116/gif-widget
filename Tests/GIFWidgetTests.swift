@@ -128,3 +128,98 @@ final class UpscalerTests: XCTestCase {
         if Upscaler.isBundled { XCTAssertEqual(method, .ai) }
     }
 }
+
+import AVFoundation
+
+final class LivePhotoMakerTests: XCTestCase {
+    /// A 720x1280, 4 s, 30 fps H.264 clip with a bar moving every frame.
+    private func makeSourceVideo() async throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("source-\(UUID().uuidString).mp4")
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 720, AVVideoHeightKey: 1280,
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: 720, kCVPixelBufferHeightKey as String: 1280,
+        ])
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0 ..< 120 {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &buffer)
+            let pixel = try XCTUnwrap(buffer)
+            CVPixelBufferLockBaseAddress(pixel, [])
+            let context = CGContext(
+                data: CVPixelBufferGetBaseAddress(pixel), width: 720, height: 1280, bitsPerComponent: 8,
+                bytesPerRow: CVPixelBufferGetBytesPerRow(pixel), space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+            )!
+            context.setFillColor(UIColor.darkGray.cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: 720, height: 1280))
+            context.setFillColor(UIColor.orange.cgColor)
+            context.fill(CGRect(x: frame * 6, y: 0, width: 60, height: 1280)) // moves 6 px a frame
+            CVPixelBufferUnlockBaseAddress(pixel, [])
+            adaptor.append(pixel, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        XCTAssertEqual(writer.status, .completed)
+        return url
+    }
+
+    /// Mean absolute luma difference between consecutive frames (small greyscale copies).
+    private func consecutiveDifferences(_ movie: URL) async throws -> [Double] {
+        let asset = AVURLAsset(url: movie)
+        let track = try await XCTUnwrap(asset.loadTracks(withMediaType: .video).first)
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+        ])
+        reader.add(output)
+        reader.startReading()
+        var previous: [UInt8]?
+        var differences: [Double] = []
+        while let sample = output.copyNextSampleBuffer(), let buffer = CMSampleBufferGetImageBuffer(sample) {
+            CVPixelBufferLockBaseAddress(buffer, .readOnly)
+            let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)!.assumingMemoryBound(to: UInt8.self)
+            let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+            let w = CVPixelBufferGetWidthOfPlane(buffer, 0), h = CVPixelBufferGetHeightOfPlane(buffer, 0)
+            var luma: [UInt8] = []
+            // Every pixel of every 16th row: a few-pixel move must show up.
+            for y in Swift.stride(from: 0, to: h, by: 16) { for x in 0 ..< w { luma.append(base[y * stride + x]) } }
+            CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
+            if let previous {
+                let sum = zip(previous, luma).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+                differences.append(Double(sum) / Double(luma.count))
+            }
+            previous = luma
+        }
+        return differences
+    }
+
+    func testHalfSpeedHasNoRepeatedFrames() async throws {
+        let source = try await makeSourceVideo()
+        let start = Date()
+        let pair = try await LivePhotoMaker.make(from: source, seconds: 3, format: .camera, speed: 0.5, fps: 30)
+        metric("LIVEPHOTO 0.5x made \(Int(pair.size.width))x\(Int(pair.size.height)) in \(String(format: "%.1f", Date().timeIntervalSince(start)))s")
+        let differences = try await consecutiveDifferences(pair.video)
+        let repeats = differences.filter { $0 < 0.05 }.count
+        metric("LIVEPHOTO 0.5x frames \(differences.count + 1), repeated \(repeats), min diff \(String(format: "%.3f", differences.min() ?? -1))")
+        XCTAssertGreaterThan(differences.count, 60)
+        XCTAssertEqual(repeats, 0, "0.5x output has repeated consecutive frames")
+        XCTAssertEqual(pair.size.width / pair.size.height, 0.75, accuracy: 0.01, "camera style must be portrait 3:4")
+    }
+
+    func testNormalSpeedIsPortraitAndQuick() async throws {
+        let source = try await makeSourceVideo()
+        let start = Date()
+        let pair = try await LivePhotoMaker.make(from: source, seconds: 3, format: .camera, speed: 1.5, fps: 30)
+        let seconds = Date().timeIntervalSince(start)
+        metric("LIVEPHOTO 1.5x made \(Int(pair.size.width))x\(Int(pair.size.height)) in \(String(format: "%.1f", seconds))s")
+        XCTAssertEqual(pair.size.width / pair.size.height, 0.75, accuracy: 0.01)
+        XCTAssertLessThan(seconds, 90)
+    }
+}

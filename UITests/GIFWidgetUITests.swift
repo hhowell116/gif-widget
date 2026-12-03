@@ -177,7 +177,9 @@ final class GIFWidgetUITests: XCTestCase {
             // Includes downloading the source video on the runner's network.
             let seconds = waitForStatus("live.status", containing: ["Saved as Live Photo", "No version", "Failed", "Cancelled", "?"], timeout: 900)
             let text = app.staticTexts["live.status"].firstMatch.label
-            metric("LIVE SAVE \(index) in \(String(format: "%.1f", seconds))s: \(text)")
+            let breakdown = app.staticTexts["test.lastExport"].firstMatch
+            metric("LIVE SAVE \(index) in \(String(format: "%.1f", seconds))s: \(text) | \(breakdown.exists ? breakdown.label : "")")
+            XCTAssertLessThan(seconds, 90, "Save Live Photo took \(Int(seconds)) s (budget 90 s)")
             XCTAssertTrue(text.contains("Saved as Live Photo ✓"), text)
             shot("live-save-\(index)")
             app.navigationBars.buttons.element(boundBy: 0).tap()

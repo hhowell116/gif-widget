@@ -151,19 +151,25 @@ enum LivePhotoMaker {
         guard let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
             throw MakeError.noVideoTrack
         }
+        // Only the needed window of the source is in the composition, so only it is decoded,
+        // and the video composition crops and scales to the output size in the same pass.
         try track.insertTimeRange(CMTimeRange(start: sourceRange.start, duration: sourceDuration), of: sourceTrack, at: .zero)
-        if speed != 1 {
+        // Slower than real time: read source frames at their own rate and add blended
+        // in-between frames while writing (a time-stretched composition would repeat frames).
+        let interpolate = speed < 1
+        if speed > 1 {
             composition.scaleTimeRange(CMTimeRange(start: .zero, duration: sourceDuration), toDuration: clipDuration)
         }
         let upright = CGRect(origin: .zero, size: naturalSize).applying(preferredTransform)
-        // Camera style follows the art: 3:4 portrait, or 4:3 for wide sources.
-        let aspect = format == .camera && abs(upright.width) > abs(upright.height) ? 4.0 / 3.0 : format.aspect
+        // The Lock Screen is portrait: camera style is always 3:4 portrait, cropped from
+        // wide sources too (it used to turn 4:3 landscape for wide art).
+        let aspect = format.aspect
         let renderSize = outputSize(
             source: CGSize(width: abs(upright.width), height: abs(upright.height)), aspect: aspect, maxLongSide: format.maxLongSide
         )
         let videoComposition = makeVideoComposition(
             track: track, naturalSize: naturalSize, preferredTransform: preferredTransform,
-            renderSize: renderSize, duration: clipDuration, fps: fps
+            renderSize: renderSize, duration: interpolate ? sourceDuration : clipDuration, fps: fps
         )
 
         let id = UUID().uuidString
@@ -173,18 +179,24 @@ enum LivePhotoMaker {
 
         // Camera style: the key frame at the end. The Lock Screen plays the motion leading
         // into the key frame and settles on it, so this plays the whole clip.
+        // 0.5x writes 2n - 1 frames for n source frames; otherwise one per output frame.
+        let sourceFrames = CMTimeValue(sourceSpan * Double(fps))
+        let outputFrames = interpolate ? 2 * sourceFrames - 1 : CMTimeValue(length * Double(fps))
         let stillTime: CMTime
         if format == .camera {
             stillTime = CMTimeConvertScale(
-                CMTime(value: max(1, CMTimeValue(length * Double(fps)) - 2), timescale: fps), timescale: 600, method: .roundHalfAwayFromZero
+                CMTime(value: max(1, outputFrames - 2), timescale: fps), timescale: 600, method: .roundHalfAwayFromZero
             )
         } else {
-            stillTime = await sharpestFrameTime(composition: composition, videoComposition: videoComposition, duration: clipDuration)
+            let sharpest = await sharpestFrameTime(
+                composition: composition, videoComposition: videoComposition, duration: interpolate ? sourceDuration : clipDuration
+            )
+            stillTime = interpolate ? CMTimeMultiply(sharpest, multiplier: 2) : sharpest
         }
         try await writeVideo(
             composition: composition, track: track, videoComposition: videoComposition,
             renderSize: renderSize, stillTime: stillTime, id: id, to: videoURL,
-            silentAudio: format == .camera
+            silentAudio: format == .camera, interpolate: interpolate
         )
         // Camera style: the key photo is the encoded movie's own frame (same colour pipeline,
         // BT.709, no enhancement), so the hand-off from motion to still has no colour shift.
@@ -307,7 +319,8 @@ enum LivePhotoMaker {
         stillTime: CMTime,
         id: String,
         to url: URL,
-        silentAudio: Bool = false
+        silentAudio: Bool = false,
+        interpolate: Bool = false
     ) async throws {
         // 30 or 60, as chosen for this movie
         let frameRate = videoComposition.frameDuration.timescale
@@ -317,7 +330,8 @@ enum LivePhotoMaker {
             videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]
         )
         output.videoComposition = videoComposition
-        output.alwaysCopiesSampleData = false
+        // 0.5x holds the previous frame while reading the next: do not share the reader pool.
+        output.alwaysCopiesSampleData = interpolate
         guard reader.canAdd(output) else { throw MakeError.writeFailed("reader output") }
         reader.add(output)
 
@@ -367,6 +381,12 @@ enum LivePhotoMaker {
             guard writer.canAdd(input) else { throw MakeError.writeFailed("cannot add input") }
             writer.add(input)
         }
+        // Frames go in as pixel buffers so 0.5x can add blended in-between frames.
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: videoInput, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            kCVPixelBufferWidthKey as String: Int(renderSize.width),
+            kCVPixelBufferHeightKey as String: Int(renderSize.height),
+        ])
         // Camera Live Photos always carry audio; a silent AAC track mimics that.
         var audioInput: AVAssetWriterInput?
         if silentAudio {
@@ -412,23 +432,45 @@ enum LivePhotoMaker {
         stillInput.markAsFinished()
 
         var lastFrameEnd = 0.0
+        var outputIndex: CMTimeValue = 0
+        var previous: CVPixelBuffer?
+        /// Appends one output frame (and its live-photo-info record) at the next output time.
+        func appendFrame(_ buffer: CVPixelBuffer) async throws {
+            let time = CMTime(value: outputIndex, timescale: frameRate)
+            while !videoInput.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
+            guard adaptor.append(buffer, withPresentationTime: time) else {
+                throw MakeError.writeFailed(writer.error?.localizedDescription ?? "video frame")
+            }
+            // One live-photo-info record per frame, as the camera writes.
+            while !infoInput.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
+            let info = try LivePhotoMetadata.infoSample(format: infoFormat, at: time, duration: frameDuration)
+            guard infoInput.append(info) else {
+                throw MakeError.writeFailed(writer.error?.localizedDescription ?? "info metadata")
+            }
+            outputIndex += 1
+            lastFrameEnd = CMTime(value: outputIndex, timescale: frameRate).seconds
+            try await appendAudio(until: lastFrameEnd)
+        }
         do {
             while let sample = output.copyNextSampleBuffer() {
-                guard CMSampleBufferGetImageBuffer(sample) != nil else { continue }
-                let time = CMSampleBufferGetPresentationTimeStamp(sample)
-                while !videoInput.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 5_000_000) }
-                guard videoInput.append(sample) else {
-                    throw MakeError.writeFailed(writer.error?.localizedDescription ?? "video frame")
+                guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
+                if interpolate {
+                    // 0.5x: each source frame, then a blend of it and the next, so motion
+                    // stays smooth instead of showing every frame twice.
+                    if let previous {
+                        try await appendFrame(previous)
+                        if let blend = blended(previous, buffer, pool: adaptor.pixelBufferPool) {
+                            try await appendFrame(blend)
+                        } else {
+                            try await appendFrame(previous)
+                        }
+                    }
+                    previous = buffer
+                } else {
+                    try await appendFrame(buffer)
                 }
-                // One live-photo-info record per frame, as the camera writes.
-                while !infoInput.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 5_000_000) }
-                let info = try LivePhotoMetadata.infoSample(format: infoFormat, at: time, duration: frameDuration)
-                guard infoInput.append(info) else {
-                    throw MakeError.writeFailed(writer.error?.localizedDescription ?? "info metadata")
-                }
-                lastFrameEnd = (time + frameDuration).seconds
-                try await appendAudio(until: lastFrameEnd)
             }
+            if let previous { try await appendFrame(previous) }
             try await appendAudio(until: lastFrameEnd)
             audioInput?.markAsFinished()
             if reader.status == .failed {
@@ -526,5 +568,55 @@ enum SilentAudio {
             packetDescriptions: nil, sampleBufferOut: &buffer
         )
         return buffer
+    }
+}
+
+extension LivePhotoMaker {
+    /// The average of two bi-planar 4:2:0 frames (both planes), for 0.5x in-between frames.
+    static func blended(_ a: CVPixelBuffer, _ b: CVPixelBuffer, pool: CVPixelBufferPool?) -> CVPixelBuffer? {
+        guard let pool, CVPixelBufferGetPlaneCount(a) == 2, CVPixelBufferGetPlaneCount(b) == 2 else { return nil }
+        var made: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &made) == kCVReturnSuccess, let out = made else { return nil }
+        CVPixelBufferLockBaseAddress(a, .readOnly)
+        CVPixelBufferLockBaseAddress(b, .readOnly)
+        CVPixelBufferLockBaseAddress(out, [])
+        defer {
+            CVPixelBufferUnlockBaseAddress(out, [])
+            CVPixelBufferUnlockBaseAddress(b, .readOnly)
+            CVPixelBufferUnlockBaseAddress(a, .readOnly)
+        }
+        for plane in 0 ..< 2 {
+            guard let pa = CVPixelBufferGetBaseAddressOfPlane(a, plane),
+                  let pb = CVPixelBufferGetBaseAddressOfPlane(b, plane),
+                  let po = CVPixelBufferGetBaseAddressOfPlane(out, plane) else { return nil }
+            let rows = min(CVPixelBufferGetHeightOfPlane(a, plane), CVPixelBufferGetHeightOfPlane(out, plane))
+            // Bytes per row of real data (width x bytes per pixel: 1 for Y, 2 for CbCr).
+            let rowBytes = min(CVPixelBufferGetWidthOfPlane(a, plane), CVPixelBufferGetWidthOfPlane(out, plane)) * (plane == 0 ? 1 : 2)
+            let strideA = CVPixelBufferGetBytesPerRowOfPlane(a, plane)
+            let strideB = CVPixelBufferGetBytesPerRowOfPlane(b, plane)
+            let strideO = CVPixelBufferGetBytesPerRowOfPlane(out, plane)
+            // Eight bytes at a time: avg = (a & b) + ((a ^ b) >> 1) per byte (rounds down).
+            let words = rowBytes / 8
+            let lowMask: UInt64 = 0x7F7F_7F7F_7F7F_7F7F
+            for row in 0 ..< rows {
+                let ra = pa.advanced(by: row * strideA)
+                let rb = pb.advanced(by: row * strideB)
+                let ro = po.advanced(by: row * strideO)
+                for w in 0 ..< words {
+                    let x = ra.loadUnaligned(fromByteOffset: w * 8, as: UInt64.self)
+                    let y = rb.loadUnaligned(fromByteOffset: w * 8, as: UInt64.self)
+                    ro.storeBytes(of: (x & y) &+ (((x ^ y) >> 1) & lowMask), toByteOffset: w * 8, as: UInt64.self)
+                }
+                let ta = ra.assumingMemoryBound(to: UInt8.self)
+                let tb = rb.assumingMemoryBound(to: UInt8.self)
+                let to = ro.assumingMemoryBound(to: UInt8.self)
+                for i in (words * 8) ..< rowBytes {
+                    to[i] = UInt8((UInt16(ta[i]) + UInt16(tb[i])) >> 1)
+                }
+            }
+        }
+        // Keep the colour tags (BT.709) of the source frames.
+        CVBufferPropagateAttachments(a, out)
+        return out
     }
 }

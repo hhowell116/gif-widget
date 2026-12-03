@@ -855,21 +855,36 @@ struct LiveWallpaperDetail: View {
                 status = "Try \(index + 1) of \(attempts.count): downloading..."
                 var started = Date()
                 Breadcrumbs.log("live \(item.id): try \(index + 1) download \(source.videoURL.lastPathComponent)")
-                let file = try await Caches.download(source.videoURL, into: "live-downloads", fallbackExtension: "mp4", timeout: 300)
-                let downloadTime = Date().timeIntervalSince(started)
+                // Only the opening seconds are used: fetch just that part of the file when possible.
+                var (file, full) = try await VideoPrefix.download(source.videoURL, seconds: 3 * max(speed, 1) + 0.5)
+                var downloadTime = Date().timeIntervalSince(started)
                 if Task.isCancelled { break }
                 status = "Try \(index + 1) of \(attempts.count): making \(attempt.0.label)..."
                 started = Date()
-                Breadcrumbs.log("live \(item.id): try \(index + 1) encode \(attempt.0.rawValue)")
-                let pair = try await LivePhotoMaker.make(
-                    from: file, seconds: 3, format: attempt.0, speed: speed, fps: attempt.1, enhanceStill: false
-                )
+                Breadcrumbs.log("live \(item.id): try \(index + 1) encode \(attempt.0.rawValue) from \(full ? "full file" : "prefix")")
+                var pair: LivePhotoMaker.Pair
+                do {
+                    pair = try await LivePhotoMaker.make(
+                        from: file, seconds: 3, format: attempt.0, speed: speed, fps: attempt.1, enhanceStill: false
+                    )
+                } catch where !full {
+                    // The prefix was too short for this clip: get the whole file once and retry.
+                    Breadcrumbs.log("live \(item.id): prefix too short (\(error)), full download")
+                    let fullStart = Date()
+                    file = try await VideoPrefix.downloadFull(source.videoURL)
+                    full = true
+                    downloadTime += Date().timeIntervalSince(fullStart)
+                    started = Date()
+                    pair = try await LivePhotoMaker.make(
+                        from: file, seconds: 3, format: attempt.0, speed: speed, fps: attempt.1, enhanceStill: false
+                    )
+                }
                 let encodeTime = Date().timeIntervalSince(started)
                 if Task.isCancelled { break }
                 let id = try await PhotoSaver.saveLivePhoto(photo: pair.photo, video: pair.video)
                 lastCheck = await PhotoSaver.verifyLivePhoto(localIdentifier: id)
                 let size = "\(Int(pair.size.width))x\(Int(pair.size.height)) at \(pair.fps) fps"
-                let timing = String(format: "download %.0fs, encode %.0fs", downloadTime, encodeTime)
+                let timing = String(format: "download %.0fs (%@), encode %.0fs", downloadTime, full ? "full" : "prefix", encodeTime)
                 Breadcrumbs.lastExport = "\(item.title): \(size), \(timing), \(lastCheck)"
                 Breadcrumbs.log("live \(item.id): \(timing), \(lastCheck)")
                 if lastCheck.hasPrefix("Saved as Live Photo") || lastCheck.hasPrefix("?") {
