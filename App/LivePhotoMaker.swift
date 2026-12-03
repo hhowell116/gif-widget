@@ -57,6 +57,10 @@ enum LivePhotoMaker {
 
     /// Output shape and size limit for a Live Photo.
     enum Format: String, CaseIterable, Identifiable {
+        /// Like an iPhone camera Live Photo (those always work as wallpapers): 3:4
+        /// (1440x1920, or 1920x1440 for wide art), 30 fps, 3 s, key frame at 1.5 s,
+        /// a silent audio track, and a large key photo.
+        case camera
         /// Wide, at the Duo's native inner size. Above the 1920 px long side that
         /// community tests found the Lock Screen needs on normal iPhones; untested on Duo.
         case sharpDuo
@@ -75,15 +79,19 @@ enum LivePhotoMaker {
             case .sharpDuo, .balanced: return DuoScreen.innerAspect
             case .folded: return DuoScreen.outerAspect
             case .square: return 1
+            case .camera: return 3.0 / 4.0
             }
         }
 
         var maxLongSide: CGFloat {
             switch self {
             case .sharpDuo: return DuoScreen.inner.width // 2670
-            case .folded, .balanced, .square: return 1920
+            case .folded, .balanced, .square, .camera: return 1920
             }
         }
+
+        /// Key photo size: the camera's 4032 class for .camera, else the movie's size cap.
+        var stillLongSide: CGFloat { self == .camera ? 4032 : maxLongSide }
 
         var label: String {
             switch self {
@@ -91,6 +99,7 @@ enum LivePhotoMaker {
             case .folded: return "Best when folded (portrait)"
             case .balanced: return "Balanced (wide, max 1920)"
             case .square: return "Square, all orientations (experimental)"
+            case .camera: return "Camera-style 3:4 (most compatible)"
             }
         }
     }
@@ -122,7 +131,6 @@ enum LivePhotoMaker {
         from source: URL, seconds: Double, format: Format, speed: Double = 1, fps forcedFPS: Int32? = nil,
         enhanceStill: Bool = false
     ) async throws -> Pair {
-        let aspect = format.aspect
         let asset = AVURLAsset(url: source)
         guard let sourceTrack = try await asset.loadTracks(withMediaType: .video).first else { throw MakeError.noVideoTrack }
         let naturalSize = try await sourceTrack.load(.naturalSize)
@@ -148,6 +156,8 @@ enum LivePhotoMaker {
             composition.scaleTimeRange(CMTimeRange(start: .zero, duration: sourceDuration), toDuration: clipDuration)
         }
         let upright = CGRect(origin: .zero, size: naturalSize).applying(preferredTransform)
+        // Camera style follows the art: 3:4 portrait, or 4:3 for wide sources.
+        let aspect = format == .camera && abs(upright.width) > abs(upright.height) ? 4.0 / 3.0 : format.aspect
         let renderSize = outputSize(
             source: CGSize(width: abs(upright.width), height: abs(upright.height)), aspect: aspect, maxLongSide: format.maxLongSide
         )
@@ -161,17 +171,34 @@ enum LivePhotoMaker {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let videoURL = dir.appendingPathComponent("\(id).mov")
 
-        let stillTime = await sharpestFrameTime(
-            composition: composition, videoComposition: videoComposition, duration: clipDuration
-        )
+        // Camera style: the key frame at the end. The Lock Screen plays the motion leading
+        // into the key frame and settles on it, so this plays the whole clip.
+        let stillTime: CMTime
+        if format == .camera {
+            stillTime = CMTimeConvertScale(
+                CMTime(value: max(1, CMTimeValue(length * Double(fps)) - 2), timescale: fps), timescale: 600, method: .roundHalfAwayFromZero
+            )
+        } else {
+            stillTime = await sharpestFrameTime(composition: composition, videoComposition: videoComposition, duration: clipDuration)
+        }
         try await writeVideo(
             composition: composition, track: track, videoComposition: videoComposition,
-            renderSize: renderSize, stillTime: stillTime, id: id, to: videoURL
+            renderSize: renderSize, stillTime: stillTime, id: id, to: videoURL,
+            silentAudio: format == .camera
         )
-        let photoURL = try await writeStill(
-            composition: composition, videoComposition: videoComposition, at: stillTime, id: id, in: dir,
-            enhanceTo: enhanceStill ? format.maxLongSide : nil
-        )
+        // Camera style: the key photo is the encoded movie's own frame (same colour pipeline,
+        // BT.709, no enhancement), so the hand-off from motion to still has no colour shift.
+        let photoURL: URL
+        if format == .camera {
+            photoURL = try await writeStill(
+                composition: AVURLAsset(url: videoURL), videoComposition: nil, at: stillTime, id: id, in: dir
+            )
+        } else {
+            photoURL = try await writeStill(
+                composition: composition, videoComposition: videoComposition, at: stillTime, id: id, in: dir,
+                enhanceTo: enhanceStill ? format.stillLongSide : nil
+            )
+        }
         return Pair(photo: photoURL, video: videoURL, size: renderSize, stillSeconds: stillTime.seconds, fps: fps)
     }
 
@@ -279,7 +306,8 @@ enum LivePhotoMaker {
         renderSize: CGSize,
         stillTime: CMTime,
         id: String,
-        to url: URL
+        to url: URL,
+        silentAudio: Bool = false
     ) async throws {
         // 30 or 60, as chosen for this movie
         let frameRate = videoComposition.frameDuration.timescale
@@ -339,6 +367,34 @@ enum LivePhotoMaker {
             guard writer.canAdd(input) else { throw MakeError.writeFailed("cannot add input") }
             writer.add(input)
         }
+        // Camera Live Photos always carry audio; a silent AAC track mimics that.
+        var audioInput: AVAssetWriterInput?
+        if silentAudio {
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVNumberOfChannelsKey: 1,
+                AVSampleRateKey: SilentAudio.sampleRate,
+                AVEncoderBitRateKey: 64_000,
+            ])
+            input.expectsMediaDataInRealTime = false
+            if writer.canAdd(input) {
+                writer.add(input)
+                audioInput = input
+            }
+        }
+        var audioSamples: Int64 = 0
+        func appendAudio(until seconds: Double) async throws {
+            guard let audioInput else { return }
+            while Double(audioSamples) / SilentAudio.sampleRate < seconds {
+                while !audioInput.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 5_000_000) }
+                guard let buffer = SilentAudio.buffer(at: audioSamples, frames: 1024) else { return }
+                guard audioInput.append(buffer) else {
+                    throw MakeError.writeFailed(writer.error?.localizedDescription ?? "audio")
+                }
+                audioSamples += 1024
+            }
+        }
+
         // `cdsc`: metadata tracks describe the video track.
         let referent = AVAssetTrack.AssociationType.metadataReferent.rawValue
         for input in [infoInput, stillInput] where input.canAddTrackAssociation(withTrackOf: videoInput, type: referent) {
@@ -355,6 +411,7 @@ enum LivePhotoMaker {
         }
         stillInput.markAsFinished()
 
+        var lastFrameEnd = 0.0
         do {
             while let sample = output.copyNextSampleBuffer() {
                 guard CMSampleBufferGetImageBuffer(sample) != nil else { continue }
@@ -369,7 +426,11 @@ enum LivePhotoMaker {
                 guard infoInput.append(info) else {
                     throw MakeError.writeFailed(writer.error?.localizedDescription ?? "info metadata")
                 }
+                lastFrameEnd = (time + frameDuration).seconds
+                try await appendAudio(until: lastFrameEnd)
             }
+            try await appendAudio(until: lastFrameEnd)
+            audioInput?.markAsFinished()
             if reader.status == .failed {
                 throw MakeError.writeFailed(reader.error?.localizedDescription ?? "reader failed")
             }
@@ -393,7 +454,7 @@ enum LivePhotoMaker {
     /// tags it with the content identifier. HEIC like the camera, JPEG as a fallback.
     private static func writeStill(
         composition: AVAsset,
-        videoComposition: AVVideoComposition,
+        videoComposition: AVVideoComposition?,
         at time: CMTime,
         id: String,
         in dir: URL,
@@ -401,6 +462,7 @@ enum LivePhotoMaker {
     ) async throws -> URL {
         let generator = AVAssetImageGenerator(asset: composition)
         generator.videoComposition = videoComposition
+        generator.appliesPreferredTrackTransform = true
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
         var image = try await generator.image(at: time).image
@@ -425,5 +487,44 @@ enum LivePhotoMaker {
             if CGImageDestinationFinalize(dest) { return url }
         }
         throw MakeError.stillFailed
+    }
+}
+
+/// Silent 16-bit mono PCM buffers (the writer encodes them to AAC).
+enum SilentAudio {
+    static let sampleRate = 44_100.0
+
+    private static let format: CMAudioFormatDescription? = {
+        var asbd = AudioStreamBasicDescription(
+            mSampleRate: sampleRate, mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked,
+            mBytesPerPacket: 2, mFramesPerPacket: 1, mBytesPerFrame: 2, mChannelsPerFrame: 1,
+            mBitsPerChannel: 16, mReserved: 0
+        )
+        var description: CMAudioFormatDescription?
+        CMAudioFormatDescriptionCreate(
+            allocator: kCFAllocatorDefault, asbd: &asbd, layoutSize: 0, layout: nil,
+            magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &description
+        )
+        return description
+    }()
+
+    static func buffer(at sample: Int64, frames: Int) -> CMSampleBuffer? {
+        guard let format else { return nil }
+        let length = frames * 2
+        var block: CMBlockBuffer?
+        guard CMBlockBufferCreateWithMemoryBlock(
+            allocator: kCFAllocatorDefault, memoryBlock: nil, blockLength: length, blockAllocator: kCFAllocatorDefault,
+            customBlockSource: nil, offsetToData: 0, dataLength: length, flags: kCMBlockBufferAssureMemoryNowFlag,
+            blockBufferOut: &block
+        ) == noErr, let block else { return nil }
+        CMBlockBufferFillDataBytes(with: 0, blockBuffer: block, offsetIntoDestination: 0, dataLength: length)
+        var buffer: CMSampleBuffer?
+        CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+            allocator: kCFAllocatorDefault, dataBuffer: block, formatDescription: format, sampleCount: frames,
+            presentationTimeStamp: CMTime(value: sample, timescale: CMTimeScale(sampleRate)),
+            packetDescriptions: nil, sampleBufferOut: &buffer
+        )
+        return buffer
     }
 }

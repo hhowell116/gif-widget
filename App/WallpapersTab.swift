@@ -592,14 +592,18 @@ struct LiveWallpaperDetail: View {
     let item: Catalog.VideoItem
     @State private var status: String?
     @State private var busy = false
-    @State private var format: LivePhotoMaker.Format = .sharpDuo
+    @State private var format: LivePhotoMaker.Format = .camera
     /// The Lock Screen plays wallpaper Live Photos slowed down (iOS 17+); 2x compensates.
-    @State private var speed: Double = 2
+    /// "Normal" is one fixed, tested speed (the Lock Screen plays motion slowed down, so the
+    /// clip is sped up 1.5x); "0.5x" plays it slower. No other speeds.
+    static let normalSpeed = 1.5
+    @State private var slow = false
+    private var speed: Double { slow ? 0.5 : Self.normalSpeed }
     /// AI-upscale the key photo (what the Lock Screen shows at rest) when the video is small.
     @State private var enhanceStill = true
 
     private func speedLabel(_ value: Double) -> String {
-        value == 1 ? "1x" : value == 1.5 ? "1.5x" : "2x"
+        value < 1 ? "0.5x" : "normal"
     }
 
     /// Every downloadable version of this wallpaper (portrait and/or wide).
@@ -629,6 +633,12 @@ struct LiveWallpaperDetail: View {
                     .frame(maxHeight: 420)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
+                Picker("Speed", selection: $slow) {
+                    Text("Normal").tag(false)
+                    Text("0.5x (slow)").tag(true)
+                }
+                .pickerStyle(.segmented)
+
                 Button {
                     Task { await autoSave() }
                 } label: {
@@ -644,7 +654,8 @@ struct LiveWallpaperDetail: View {
                 VStack(spacing: 14) {
                 // Radio list: the labels are long, so not a segmented control.
                 VStack(spacing: 0) {
-                    ForEach(LivePhotoMaker.Format.allCases) { option in
+                    // Duo-size (2670 px) Live Photos do not enable Motion, so it is not offered.
+                    ForEach(LivePhotoMaker.Format.allCases.filter { $0 != .sharpDuo }) { option in
                         Button {
                             format = option
                         } label: {
@@ -668,17 +679,6 @@ struct LiveWallpaperDetail: View {
                 }
                 .buttonStyle(.bordered)
                 .disabled(busy || sources.isEmpty)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Picker("Lock Screen speed", selection: $speed) {
-                        Text("1x").tag(1.0)
-                        Text("1.5x").tag(1.5)
-                        Text("2x").tag(2.0)
-                    }
-                    .pickerStyle(.segmented)
-                    Text("The Lock Screen plays Live Photos in slow motion; 2x makes it look like normal speed. 60 fps when the video allows.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
 
                 Toggle("Enhance key photo (AI upscale)", isOn: $enhanceStill)
                     .font(.subheadline)
@@ -758,16 +758,16 @@ struct LiveWallpaperDetail: View {
         }
     }
 
-    /// Tries the largest version first (2x speed, 60 fps when possible) and steps down
+    /// Tries the camera-style version first (30 fps, at most 1920 px) and steps down
     /// until Photos marks the result as a Live Photo; failed tries are deleted together
     /// at the end (iOS asks once). Photos' Live check is the best signal the app has; it
     /// can't test the Lock Screen's own Motion check.
     private func autoSave() async {
         busy = true
         defer { busy = false }
-        let attempts: [(LivePhotoMaker.Format, Int32?)] = [
-            (.sharpDuo, nil), (.sharpDuo, 30), (.balanced, nil), (.balanced, 30), (.folded, 30),
-        ]
+        // Camera-style first (what the Lock Screen accepts for Motion); never above
+        // 1920 px (a 2670 px Live Photo would not enable Motion on the Duo).
+        let attempts: [(LivePhotoMaker.Format, Int32?)] = [(.camera, 30), (.folded, 30), (.balanced, 30)]
         var failed: [String] = []
         var lastCheck = ""
         for (index, attempt) in attempts.enumerated() {
@@ -777,7 +777,7 @@ struct LiveWallpaperDetail: View {
                 let file = try await Caches.download(source.videoURL, into: "live-downloads", fallbackExtension: "mp4", timeout: 300)
                 status = "Try \(index + 1): making \(attempt.0.label)..."
                 let pair = try await LivePhotoMaker.make(
-                    from: file, seconds: 3, format: attempt.0, speed: 2, fps: attempt.1, enhanceStill: true
+                    from: file, seconds: 3, format: attempt.0, speed: speed, fps: attempt.1, enhanceStill: false
                 )
                 let id = try await PhotoSaver.saveLivePhoto(photo: pair.photo, video: pair.video)
                 lastCheck = await PhotoSaver.verifyLivePhoto(localIdentifier: id)
@@ -785,7 +785,7 @@ struct LiveWallpaperDetail: View {
                 if lastCheck.hasPrefix("Saved as Live Photo") || lastCheck.hasPrefix("?") {
                     // "?" = can't read back (no read access): keep the first one.
                     if !failed.isEmpty { try? await PhotoBridge.delete(localIdentifiers: failed) }
-                    status = "\(lastCheck)\n\(size), 2x speed for the Lock Screen."
+                    status = "\(lastCheck)\n\(size), \(speedLabel(speed)) speed."
                         + "\nSettings > Wallpaper > Add New Wallpaper > Photos, pick it, Live Photo (Motion) on."
                     return
                 }
