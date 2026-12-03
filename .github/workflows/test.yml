@@ -105,7 +105,8 @@ jobs:
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
             > test.log 2>&1 || true
           grep -E "Test case .*(passed|failed)|TEST (SUCCEEDED|FAILED)" test.log || true
-          grep -q "TEST SUCCEEDED" test.log
+          # One result line per device: every device must pass.
+          grep -q "TEST SUCCEEDED" test.log && ! grep -q "TEST FAILED" test.log
 
       - name: Stop screen recording
         if: always()

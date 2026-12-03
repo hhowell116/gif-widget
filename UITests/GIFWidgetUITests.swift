@@ -54,11 +54,19 @@ final class GIFWidgetUITests: XCTestCase {
         add(attachment)
     }
 
+    /// About is a lazy List: scroll until the element is on screen (down, then back up).
+    private func findInAbout(_ id: String) -> XCUIElement {
+        let element = app.staticTexts[id].firstMatch
+        for attempt in 0 ..< 8 where !element.exists {
+            if attempt < 4 { app.swipeUp() } else { app.swipeDown() }
+        }
+        return element
+    }
+
     private func peakMemoryMB() -> Int {
         tab("About")
-        let label = app.staticTexts["about.peakValue"].firstMatch
-        if !label.waitForExistence(timeout: 3) { app.swipeUp() }
-        _ = label.waitForExistence(timeout: 5)
+        _ = app.staticTexts["about.peakValue"].firstMatch.waitForExistence(timeout: 3)
+        let label = findInAbout("about.peakValue")
         let text = label.label
         let number = text.split(separator: " ").compactMap { Int($0) }.first ?? -1
         metric("MEMORY peak \(number) MB (\(text))")
@@ -189,9 +197,9 @@ final class GIFWidgetUITests: XCTestCase {
         XCTAssertTrue(stop.waitForExistence(timeout: 240), "loop did not start")
         shot("loop-running")
         tab("About")
-        let nowPlaying = app.staticTexts["about.nowPlayingValue"].firstMatch
-        if !nowPlaying.waitForExistence(timeout: 3) { app.swipeUp() }
-        XCTAssertTrue(nowPlaying.waitForExistence(timeout: 5))
+        _ = app.staticTexts["about.nowPlayingValue"].firstMatch.waitForExistence(timeout: 3)
+        let nowPlaying = findInAbout("about.nowPlayingValue")
+        XCTAssertTrue(nowPlaying.exists, "Now Playing value not found in About")
         metric("NOWPLAYING while looping: \(nowPlaying.label)")
         XCTAssertTrue(nowPlaying.label.contains("set"), "Now Playing not set while looping")
         app.buttons["loop.stop"].firstMatch.tap()
