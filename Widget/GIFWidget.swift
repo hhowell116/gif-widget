@@ -14,6 +14,8 @@ struct GIFEntry: TimelineEntry {
     var gif: DecodedGIF?
     /// Still under transparent overlay frames (wallpaper animations from My GIFs).
     var base: UIImage?
+    /// Use the picture as the widget background too (edge to edge).
+    var blend = false
     var error: String?
     var debugLines: [String] = []
 }
@@ -47,6 +49,7 @@ struct GIFProvider: AppIntentTimelineProvider {
         let mode = configuration.mode
         let quality = configuration.quality
         var entry = GIFEntry(date: .now, mode: mode)
+        entry.blend = configuration.blend
         let clipID = configuration.gif?.clipID
         let libraryID = configuration.gif?.libraryID
         let item = clipID == nil && libraryID == nil ? GIFLibrary.item(id: configuration.gif?.id) : nil
@@ -307,7 +310,7 @@ struct GIFWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: SelectGIFIntent.self, provider: GIFProvider()) { entry in
             GIFWidgetView(entry: entry)
-                .containerBackground(GIFWidgetView.background(for: entry.mode), for: .widget)
+                .containerBackground(for: .widget) { WidgetBackground(entry: entry) }
         }
         .configurationDisplayName("GIF")
         .description("Loops a GIF on your Home Screen.")
@@ -323,5 +326,24 @@ struct GIFWidgetBundle: WidgetBundle {
     var body: some Widget {
         GIFWidget()
         TestWidget()
+    }
+}
+
+/// Widget background. With "Blend with wallpaper", the still picture (base or first
+/// frame) is the background itself, so iOS shows no frame or backing colour around it.
+struct WidgetBackground: View {
+    var entry: GIFEntry
+
+    var body: some View {
+        if entry.blend, entry.mode == .animated || entry.mode == .still,
+           let picture = entry.base ?? entry.gif?.frames.first {
+            Image(uiImage: picture)
+                .resizable()
+                .interpolation(.high)
+                .fullColorInWidget()
+                .scaledToFill()
+        } else {
+            GIFWidgetView.background(for: entry.mode)
+        }
     }
 }

@@ -84,7 +84,11 @@ enum EffectRenderer {
 
     /// `crop` is the cropped wallpaper region at its full source resolution.
     static func render(crop: UIImage, effect: WallpaperEffect, widget: WidgetSize, preview: Bool) -> Result {
-        let target = widget.pixels
+        render(crop: crop, effect: effect, target: widget.pixels, preview: preview)
+    }
+
+    /// `target`: pixels to fill. For a screenshot crop this is the crop itself (1:1 with the screen).
+    static func render(crop: UIImage, effect: WallpaperEffect, target: CGSize, preview: Bool) -> Result {
         // Base: fill the widget, never above the source crop.
         let baseScale = min(1, max(target.width / crop.size.width, target.height / crop.size.height))
         var baseSize = CGSize(width: crop.size.width * baseScale, height: crop.size.height * baseScale)

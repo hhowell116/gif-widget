@@ -138,6 +138,11 @@ struct SelectGIFIntent: WidgetConfigurationIntent {
     @Parameter(title: "Source")
     var gif: GIFEntity?
 
+    /// Edge to edge: the picture is also the widget background, so no frame or
+    /// backing colour shows around it and it blends into the wallpaper.
+    @Parameter(title: "Blend with wallpaper", default: true)
+    var blend: Bool
+
     @Parameter(title: "Quality", default: .balanced)
     var quality: WidgetQuality
 

@@ -49,7 +49,8 @@ struct HomeWallpapersTab: View {
                     "Open a wallpaper and tap Save for Duo (or Save outer only).",
                     "Settings > Wallpaper, then Customize under the Home Screen.",
                     "Tap Photo and choose the saved image. It can differ from the Lock Screen.",
-                ]
+                ],
+                showAnimateHome: true
             ) {
                 ForEach(store.catalog.wallpapers) { item in
                     NavigationLink { WallpaperPager(items: store.catalog.wallpapers, selection: item.id) } label: {
@@ -68,6 +69,8 @@ struct HomeWallpapersTab: View {
 private struct WallpaperGrid<Tiles: View>: View {
     let error: String?
     let howTo: [String]
+    /// Shows the "Animate my Home Screen" entry above the grid.
+    var showAnimateHome = false
     @ViewBuilder let tiles: () -> Tiles
     private let columns = [GridItem(.adaptive(minimum: 110, maximum: 220), spacing: 8)]
 
@@ -82,6 +85,17 @@ private struct WallpaperGrid<Tiles: View>: View {
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
+
+            if showAnimateHome {
+                NavigationLink {
+                    AnimateHomeView()
+                } label: {
+                    Label("Animate my Home Screen (from a screenshot)", systemImage: "sparkles.rectangle.stack")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .padding(.horizontal)
+            }
 
             if let error {
                 Text(error).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
