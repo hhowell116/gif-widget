@@ -126,8 +126,8 @@ struct AnimateHomeView: View {
     @EnvironmentObject private var store: CatalogStore
     /// Catalog wallpaper on the screenshotted screen ("" = not from the catalog).
     @State private var wallpaperID = ""
-    /// The wallpaper was set from the app's square "Save for Duo" image.
-    @State private var usedDuoMaster = true
+    /// How the wallpaper was saved with the app (Fill square, per screen, or Fit).
+    @State private var savedAs: DuoSaveMode = .fill
 
     var body: some View {
         ScrollView {
@@ -164,7 +164,9 @@ struct AnimateHomeView: View {
                         ForEach(store.catalog.wallpapers) { Text($0.title).tag($0.id) }
                     }
                     if !wallpaperID.isEmpty {
-                        Toggle("Set with the app's Save for Duo (square)", isOn: $usedDuoMaster)
+                        Picker("Saved with", selection: $savedAs) {
+                            ForEach(DuoSaveMode.allCases) { Text($0.label).tag($0) }
+                        }
                         Text("With a catalog wallpaper the app gives each widget a code; the widget re-creates the animation itself, so it works even without file sharing.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -210,6 +212,9 @@ struct AnimateHomeView: View {
             }
         }
         .onChange(of: grid) { newGrid in newGrid.save(for: kind) }
+        .onChange(of: wallpaperID) { id in
+            if let saved = DuoSaveMode.saved(for: id) { savedAs = saved.mode }
+        }
     }
 
     // MARK: Canvas
@@ -362,14 +367,7 @@ struct AnimateHomeView: View {
             // onto the wallpaper as iOS fills the screen with it.
             var code: String?
             if let wallpaper = store.wallpaper(id: wallpaperID) {
-                let master = usedDuoMaster
-                    ? CGSize(width: DuoScreen.squareSide, height: DuoScreen.squareSide)
-                    : CGSize(width: wallpaper.width ?? Int(pixelSize.width), height: wallpaper.height ?? Int(pixelSize.height))
-                let masterCrop = DuoMaster.masterRect(forScreenRect: r, screen: pixelSize, master: master)
-                code = AnimationRecipe(
-                    wallpaperID: wallpaper.id, master: usedDuoMaster ? .duoSquare : .original,
-                    effect: chosen, crop: masterCrop
-                ).code
+                code = recipeCode(for: r, screen: pixelSize, wallpaper: wallpaper, effect: chosen)
             }
             let saved = await AnimationSaver.save(result, title: title)
             if saved.contains("✓") {
@@ -380,6 +378,34 @@ struct AnimateHomeView: View {
             }
         }
         status = "Done: \(made.count) of \(slots.count)." + (failures.isEmpty ? "" : "\nNot saved: " + failures.joined(separator: "; "))
+    }
+
+    /// Maps a slot (normalised on the screen) back onto the catalog wallpaper, the way the
+    /// image was saved: iOS fills each screen with a centred crop of the saved image.
+    private func recipeCode(for slot: CGRect, screen: CGSize, wallpaper: Catalog.Wallpaper, effect: WallpaperEffect) -> String {
+        let original = CGSize(width: wallpaper.width ?? Int(screen.width), height: wallpaper.height ?? Int(screen.height))
+        switch savedAs {
+        case .fit:
+            let square = CGSize(width: DuoScreen.squareSide, height: DuoScreen.squareSide)
+            let crop = DuoMaster.masterRect(forScreenRect: slot, screen: screen, master: square)
+            return AnimationRecipe(wallpaperID: wallpaper.id, master: .duoSquare, effect: effect, crop: crop).code
+        case .fill, .perScreen:
+            // The saved image is a cover crop of the original around the focal point.
+            let aspect = savedAs == .fill ? 1 : screen.width / screen.height
+            let saved = DuoMaster.coverRect(source: original, aspect: aspect, focal: focal(for: wallpaper.id))
+            let inSaved = DuoMaster.masterRect(forScreenRect: slot, screen: screen, master: saved.size)
+            let crop = CGRect(
+                x: (saved.minX + inSaved.minX * saved.width) / original.width,
+                y: (saved.minY + inSaved.minY * saved.height) / original.height,
+                width: inSaved.width * saved.width / original.width,
+                height: inSaved.height * saved.height / original.height
+            )
+            return AnimationRecipe(wallpaperID: wallpaper.id, master: .original, effect: effect, crop: crop).code
+        }
+    }
+
+    private func focal(for id: String) -> CGPoint {
+        DuoSaveMode.saved(for: id)?.focal ?? CGPoint(x: 0.5, y: 0.5)
     }
 
     private var placementSteps: some View {

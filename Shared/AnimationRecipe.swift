@@ -79,7 +79,8 @@ enum RecipeRenderer {
     }
 
     /// Bytes allowed for the decoded source while rendering (released before frames load).
-    static let sourceBudget = 12 * 1024 * 1024
+    // Kept low: the widget extension is killed near 30 MB, which showed as a black widget.
+    static let sourceBudget = 6 * 1024 * 1024
 
     /// Folder with the rendered frames (library item layout) and its item, rendering if needed.
     static func prepare(
@@ -104,7 +105,7 @@ enum RecipeRenderer {
         let result: EffectRenderer.Result = try autoreleasepool {
             guard let crop = cropImage(recipe, file: file, widgetPixels: widgetPixels) else { throw RecipeError.decodeFailed }
             let target = CGSize(width: min(widgetPixels.width, crop.size.width), height: min(widgetPixels.height, crop.size.height))
-            return EffectRenderer.render(crop: crop, effect: recipe.effect, target: target, preview: false, memoryBudget: 10 * 1024 * 1024)
+            return EffectRenderer.render(crop: crop, effect: recipe.effect, target: target, preview: false, memoryBudget: 6 * 1024 * 1024)
         }
 
         try? FileManager.default.removeItem(at: folder)

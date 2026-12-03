@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import Vision
 
 /// Lock Screen: live wallpapers (Live Photos, Lock Screen loop).
 struct LockWallpapersTab: View {
@@ -41,6 +42,10 @@ struct LockWallpapersTab: View {
 struct HomeWallpapersTab: View {
     @EnvironmentObject private var store: CatalogStore
 
+    private var homeWallpapers: [Catalog.Wallpaper] {
+        store.catalog.wallpapers.filter(\.isDuo) + store.catalog.wallpapers.filter { !$0.isDuo }
+    }
+
     var body: some View {
         NavigationStack {
             WallpaperGrid(
@@ -52,9 +57,10 @@ struct HomeWallpapersTab: View {
                 ],
                 showAnimateHome: true
             ) {
-                ForEach(store.catalog.wallpapers) { item in
-                    NavigationLink { WallpaperPager(items: store.catalog.wallpapers, selection: item.id) } label: {
-                        Tile(url: item.thumbURL ?? item.imageURL, badge: item.isDuo ? "DUO" : nil)
+                // Wide (Duo) art first: it fills the unfolded screen without cropping much.
+                ForEach(homeWallpapers) { item in
+                    NavigationLink { WallpaperPager(items: homeWallpapers, selection: item.id) } label: {
+                        Tile(url: item.thumbURL ?? item.imageURL, badge: item.isDuo ? "DUO" : "PORTRAIT")
                     }
                     .buttonStyle(.plain)
                 }
@@ -161,42 +167,119 @@ struct WallpaperPager: View {
     }
 }
 
+/// How a still wallpaper is saved for the iPhone Duo.
+enum DuoSaveMode: String, CaseIterable, Identifiable {
+    /// One square image that covers every screen (crops, never pads), around the focal point.
+    case fill
+    /// Separate images for outer, inner portrait and inner landscape.
+    case perScreen
+    /// Whole art on a blurred fill (shows as side bars on the device).
+    case fit
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .fill: return "Fill (recommended)"
+        case .perScreen: return "Separate per screen"
+        case .fit: return "Fit (blur sides)"
+        }
+    }
+
+    /// Remembered per wallpaper so "Animate my Home Screen" maps slots onto the same image.
+    static func saved(for id: String) -> (mode: DuoSaveMode, focal: CGPoint)? {
+        let defaults = UserDefaults.standard
+        guard let raw = defaults.string(forKey: "duoMode.\(id)"), let mode = DuoSaveMode(rawValue: raw) else { return nil }
+        let focal = CGPoint(x: defaults.double(forKey: "duoFocalX.\(id)"), y: defaults.double(forKey: "duoFocalY.\(id)"))
+        return (mode, focal)
+    }
+
+    func remember(for id: String, focal: CGPoint) {
+        let defaults = UserDefaults.standard
+        defaults.set(rawValue, forKey: "duoMode.\(id)")
+        defaults.set(focal.x, forKey: "duoFocalX.\(id)")
+        defaults.set(focal.y, forKey: "duoFocalY.\(id)")
+    }
+}
+
+/// The three Duo screens a Home wallpaper has to cover.
+enum DuoTarget: CaseIterable {
+    case outer, innerPortrait, innerLandscape
+
+    var size: CGSize {
+        switch self {
+        case .outer: return DuoScreen.outer
+        case .innerPortrait: return DuoScreen.innerPortrait
+        case .innerLandscape: return DuoScreen.inner
+        }
+    }
+
+    var aspect: CGFloat { size.width / size.height }
+
+    var label: String {
+        switch self {
+        case .outer: return "Folded"
+        case .innerPortrait: return "Unfolded, portrait"
+        case .innerLandscape: return "Unfolded, landscape"
+        }
+    }
+}
+
+enum Subject {
+    /// Centre of the most salient region (Vision), normalised with a top-left origin.
+    static func center(of image: UIImage) -> CGPoint? {
+        let small = DuoMaster.render(size: CGSize(width: 512, height: 512 * image.size.height / image.size.width)) { ctx in
+            image.draw(in: ctx.format.bounds)
+        }
+        guard let cg = small.cgImage else { return nil }
+        let request = VNGenerateAttentionBasedSaliencyImageRequest()
+        try? VNImageRequestHandler(cgImage: cg).perform([request])
+        guard let box = request.results?.first?.salientObjects?.first?.boundingBox else { return nil }
+        return CGPoint(x: box.midX, y: 1 - box.midY)
+    }
+}
+
 struct WallpaperDetail: View {
     let item: Catalog.Wallpaper
     @State private var image: UIImage?
-    @State private var duo: UIImage?
+    @State private var preview: UIImage?
+    @State private var focal = CGPoint(x: 0.5, y: 0.5)
+    @State private var mode: DuoSaveMode = .fill
     @State private var status: String?
     @State private var busy = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
+                if !item.isDuo {
+                    Text("Portrait art: best on the folded screen and unfolded portrait. Fill crops it for unfolded landscape; drag the dot to keep the character in frame.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+
+                focalPicker
+
                 WideLayoutReader { wide in
-                    let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
+                    let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 10)) : AnyLayout(VStackLayout(spacing: 10))
                     layout {
-                        preview(title: "Unfolded, landscape", aspect: DuoScreen.innerAspect)
-                        HStack(alignment: .top, spacing: 12) {
-                            preview(title: "Unfolded, portrait", aspect: 1 / DuoScreen.innerAspect)
-                            preview(title: "Folded (outer)", aspect: DuoScreen.outerAspect)
+                        screenPreview(.innerLandscape)
+                        HStack(alignment: .top, spacing: 10) {
+                            screenPreview(.innerPortrait)
+                            screenPreview(.outer)
                         }
-                        .frame(maxWidth: wide ? 360 : .infinity)
                     }
                 }
 
-                Button {
-                    Task { await save(duo: true) }
-                } label: {
-                    Label("Save for Duo (square 2670x2670)", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
+                Picker("Save as", selection: $mode) {
+                    ForEach(DuoSaveMode.allCases) { Text($0.label).tag($0) }
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(duo == nil || busy)
+                .pickerStyle(.segmented)
 
                 Button {
-                    Task { await save(duo: false) }
+                    Task { await save() }
                 } label: {
-                    Label("Save outer only (1398x2034)", systemImage: "rectangle.portrait").frame(maxWidth: .infinity)
+                    Label(saveLabel, systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.borderedProminent)
                 .disabled(image == nil || busy)
 
                 if let image {
@@ -211,8 +294,15 @@ struct WallpaperDetail: View {
                 if let status { Text(status).font(.footnote).multilineTextAlignment(.center) }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Save for Duo makes one square picture with the art in the middle, so it fits the folded screen and the unfolded screen held either way. Use it for the Home Screen and the Lock Screen (they can differ).")
-                    Text("Settings > Wallpaper > Add New Wallpaper > Photos, pick the saved image. If needed, pinch to adjust the framing once folded and once unfolded.")
+                    switch mode {
+                    case .fill:
+                        Text("Fill saves one square image that covers every screen with no bars; each screen shows the part around the dot. Use it for the Home Screen and/or Lock Screen.")
+                    case .perScreen:
+                        Text("Saves three images. iOS uses one Home wallpaper for all screens, so pick the one for how you mostly hold the phone, or set it again after unfolding.")
+                    case .fit:
+                        Text("Fit keeps the whole picture and fills the rest with a blur, which shows as side bars on the Duo.")
+                    }
+                    Text("Settings > Wallpaper > Customize (Home Screen) > Photo, choose the saved image.")
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -225,22 +315,95 @@ struct WallpaperDetail: View {
             .padding()
         }
         .task { await load() }
+        .onChange(of: mode) { _ in renderPreview() }
     }
 
-    @ViewBuilder
-    private func preview(title: String, aspect: CGFloat) -> some View {
+    private var saveLabel: String {
+        switch mode {
+        case .fill: return "Save for Duo (square, fills every screen)"
+        case .perScreen: return "Save 3 images (one per screen)"
+        case .fit: return "Save for Duo (fit, blurred sides)"
+        }
+    }
+
+    /// The whole picture with a draggable dot for the subject.
+    private var focalPicker: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                if let full = image {
+                    Image(uiImage: full).resizable().frame(width: geo.size.width, height: geo.size.height)
+                } else {
+                    RemoteImage(url: item.thumbURL ?? item.imageURL, contentMode: .fit)
+                }
+                Circle()
+                    .strokeBorder(.yellow, lineWidth: 3)
+                    .background(Circle().fill(.yellow.opacity(0.3)))
+                    .frame(width: 28, height: 28)
+                    .offset(x: focal.x * geo.size.width - 14, y: focal.y * geo.size.height - 14)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        focal = CGPoint(
+                            x: min(max(value.location.x / geo.size.width, 0), 1),
+                            y: min(max(value.location.y / geo.size.height, 0), 1)
+                        )
+                    }
+                    .onEnded { _ in renderPreview() }
+            )
+        }
+        .aspectRatio(CGFloat(item.width ?? 2) / CGFloat(item.height ?? 3), contentMode: .fit)
+        .frame(maxHeight: 360)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(alignment: .bottom) {
+            Text("Drag the dot onto the character").font(.caption2).padding(4)
+                .background(.ultraThinMaterial, in: Capsule()).padding(6)
+        }
+    }
+
+    /// What one screen shows with the current mode.
+    private func screenPreview(_ target: DuoTarget) -> some View {
         VStack(spacing: 4) {
             Color.clear
-                .aspectRatio(aspect, contentMode: .fit)
+                .aspectRatio(target.aspect, contentMode: .fit)
                 .overlay {
-                    if let duo {
-                        Image(uiImage: duo).resizable().scaledToFill()
+                    if let picture = previewImage(for: target) {
+                        Image(uiImage: picture).resizable().scaledToFill()
                     } else {
-                        RemoteImage(url: item.thumbURL ?? item.imageURL)
+                        Color.secondary.opacity(0.2)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            Text(title).font(.caption).foregroundStyle(.secondary)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Text(target.label).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func previewImage(for target: DuoTarget) -> UIImage? {
+        guard let preview else { return nil }
+        switch mode {
+        case .perScreen:
+            return image.map { DuoMaster.cover($0, aspect: target.aspect, focal: focal, maxSize: CGSize(width: 600, height: 600)) }
+        case .fill, .fit:
+            // iOS fills each screen with the centre of the square.
+            return preview
+        }
+    }
+
+    private func renderPreview() {
+        guard let image else { return }
+        let small = DuoMaster.render(size: CGSize(width: 900, height: 900 * image.size.height / image.size.width)) { ctx in
+            image.draw(in: ctx.format.bounds)
+        }
+        preview = master(from: small, side: 900)
+    }
+
+    private func master(from image: UIImage, side: CGFloat) -> UIImage {
+        switch mode {
+        case .fit:
+            return DuoMaster.square(image, side: side)
+        case .fill, .perScreen:
+            return DuoMaster.cover(image, aspect: 1, focal: focal, maxSize: CGSize(width: side, height: side))
         }
     }
 
@@ -253,25 +416,51 @@ struct WallpaperDetail: View {
                 return
             }
             image = loaded
-            duo = await Task.detached(priority: .userInitiated) { DuoMaster.square(loaded, side: DuoScreen.squareSide) }.value
+            if let saved = DuoSaveMode.saved(for: item.id) {
+                mode = saved.mode
+                focal = saved.focal
+            } else if let subject = await Task.detached(priority: .userInitiated, operation: { Subject.center(of: loaded) }).value {
+                focal = subject
+            }
+            renderPreview()
         } catch {
             status = "Download failed: \(error.localizedDescription)"
         }
     }
 
-    private func save(duo isDuo: Bool) async {
+    private func save() async {
         guard let image else { return }
         busy = true
         defer { busy = false }
         do {
-            let output = isDuo ? (duo ?? DuoMaster.square(image, side: DuoScreen.squareSide)) : PhotoSaver.centerCrop(image, to: DuoScreen.outer)
-            let size = try await PhotoSaver.saveImage(output)
-            status = "Saved \(Int(size.width))x\(Int(size.height)) to Photos ✓"
+            var sizes: [String] = []
+            switch mode {
+            case .fill:
+                // Never upscaled: the square is as big as the art allows, up to 2670.
+                let output = DuoMaster.cover(image, aspect: 1, focal: focal,
+                                             maxSize: CGSize(width: DuoScreen.squareSide, height: DuoScreen.squareSide))
+                sizes.append(sizeText(try await PhotoSaver.saveImage(output)))
+            case .perScreen:
+                for target in DuoTarget.allCases {
+                    let output = DuoMaster.cover(image, aspect: target.aspect, focal: focal, maxSize: target.size)
+                    sizes.append("\(target.label) " + sizeText(try await PhotoSaver.saveImage(output)))
+                }
+            case .fit:
+                let output = DuoMaster.square(image, side: DuoScreen.squareSide)
+                sizes.append(sizeText(try await PhotoSaver.saveImage(output)))
+            }
+            mode.remember(for: item.id, focal: focal)
+            status = "Saved " + sizes.joined(separator: ", ") + " to Photos ✓"
         } catch {
             status = "Save failed: \(error.localizedDescription)"
         }
     }
+
+    private func sizeText(_ size: CGSize) -> String {
+        "\(Int(size.width))x\(Int(size.height))"
+    }
 }
+
 
 // MARK: - Live wallpapers
 

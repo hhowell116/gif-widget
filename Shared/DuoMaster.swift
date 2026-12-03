@@ -44,6 +44,34 @@ enum DuoMaster {
         }
     }
 
+    /// Largest rect of `aspect` (w/h) inside `source`, centred on `focal` (0...1) as far as
+    /// the edges allow. Covers, never pads.
+    static func coverRect(source: CGSize, aspect: CGFloat, focal: CGPoint) -> CGRect {
+        var size = source
+        if source.width / source.height > aspect {
+            size.width = source.height * aspect
+        } else {
+            size.height = source.width / aspect
+        }
+        let x = min(max(focal.x * source.width - size.width / 2, 0), source.width - size.width)
+        let y = min(max(focal.y * source.height - size.height / 2, 0), source.height - size.height)
+        return CGRect(x: x, y: y, width: size.width, height: size.height)
+    }
+
+    /// Cover crop of `image` with `aspect` around `focal`, at most `maxSize` (never upscaled).
+    /// Opaque, so no transparent or black border can be baked in.
+    static func cover(_ image: UIImage, aspect: CGFloat, focal: CGPoint, maxSize: CGSize) -> UIImage {
+        let rect = coverRect(source: image.size, aspect: aspect, focal: focal)
+        let scale = min(1, maxSize.width / rect.width, maxSize.height / rect.height)
+        let size = CGSize(width: (rect.width * scale).rounded(), height: (rect.height * scale).rounded())
+        return render(size: size) { _ in
+            image.draw(in: CGRect(
+                x: -rect.minX * scale, y: -rect.minY * scale,
+                width: image.size.width * scale, height: image.size.height * scale
+            ))
+        }
+    }
+
     /// The part of a wallpaper (`master` pixel size) that iOS shows on a screen of
     /// `screen` pixels when it fills the screen with a centred crop. Returns the
     /// master region (normalised 0...1) under `screenRect` (normalised on the screen).
