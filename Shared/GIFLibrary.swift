@@ -138,8 +138,10 @@ enum GIFDecoder {
         let count = CGImageSourceGetCount(source)
         guard count > 0 else { throw GIFDecodeError.noFrames(name) }
 
-        let step = max(1, Int((Double(count) / Double(max(1, maxFrames))).rounded(.up)))
-        let keptCount = (count + step - 1) / step
+        // Keep up to maxFrames frames, evenly spaced (fractional stride): an integer step
+        // would keep only 12 of 24 frames when 22 are wanted, halving the frame rate.
+        let keptCount = min(count, max(1, maxFrames))
+        let picks: [Int] = (0 ..< keptCount).map { Int((Double($0) * Double(count) / Double(keptCount)).rounded(.down)) }
 
         // Largest square edge that keeps every kept frame inside the budget.
         let budgetEdge = Int((Double(memoryBudget) / Double(4 * keptCount)).squareRoot())
@@ -158,20 +160,18 @@ enum GIFDecoder {
         durations.reserveCapacity(keptCount)
 
         var failed = 0
-        var index = 0
-        while index < count {
+        for (k, index) in picks.enumerated() {
+            // Each kept frame lasts until the next kept one, so the loop keeps its length.
+            let next = k + 1 < picks.count ? picks[k + 1] : count
+            var duration = 0.0
+            for j in index ..< next { duration += frameDelay(source: source, index: j) }
             guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, index, thumbOptions) else {
                 failed += 1
-                index += step
+                if let last = durations.indices.last { durations[last] += duration }
                 continue
-            }
-            var duration = 0.0
-            for j in index ..< min(index + step, count) {
-                duration += frameDelay(source: source, index: j)
             }
             frames.append(UIImage(cgImage: cgImage))
             durations.append(duration)
-            index += step
         }
 
         guard !frames.isEmpty else { throw GIFDecodeError.allFramesFailed(name, keptCount) }
