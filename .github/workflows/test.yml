@@ -91,6 +91,7 @@ jobs:
           echo $! > record.pid
 
       - name: Unit + UI tests (iPhone and iPad)
+        timeout-minutes: 150
         run: |
           set -o pipefail
           ONLY=()
@@ -101,6 +102,9 @@ jobs:
             -resultBundlePath TestResults.xcresult \
             -parallel-testing-enabled NO \
             -disable-concurrent-destination-testing \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 1200 \
+            -maximum-test-execution-time-allowance 2400 \
             "${ONLY[@]}" \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
             > test.log 2>&1 || true

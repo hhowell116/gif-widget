@@ -406,7 +406,7 @@ enum LivePhotoMaker {
         func appendAudio(until seconds: Double) async throws {
             guard let audioInput else { return }
             while Double(audioSamples) / SilentAudio.sampleRate < seconds {
-                while !audioInput.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 5_000_000) }
+                try await waitUntilReady(audioInput, writer: writer)
                 guard let buffer = SilentAudio.buffer(at: audioSamples, frames: 1024) else { return }
                 guard audioInput.append(buffer) else {
                     throw MakeError.writeFailed(writer.error?.localizedDescription ?? "audio")
@@ -437,12 +437,12 @@ enum LivePhotoMaker {
         /// Appends one output frame (and its live-photo-info record) at the next output time.
         func appendFrame(_ buffer: CVPixelBuffer) async throws {
             let time = CMTime(value: outputIndex, timescale: frameRate)
-            while !videoInput.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
+            try await waitUntilReady(videoInput, writer: writer)
             guard adaptor.append(buffer, withPresentationTime: time) else {
                 throw MakeError.writeFailed(writer.error?.localizedDescription ?? "video frame")
             }
             // One live-photo-info record per frame, as the camera writes.
-            while !infoInput.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
+            try await waitUntilReady(infoInput, writer: writer)
             let info = try LivePhotoMetadata.infoSample(format: infoFormat, at: time, duration: frameDuration)
             guard infoInput.append(info) else {
                 throw MakeError.writeFailed(writer.error?.localizedDescription ?? "info metadata")
@@ -618,5 +618,20 @@ extension LivePhotoMaker {
         // Keep the colour tags (BT.709) of the source frames.
         CVBufferPropagateAttachments(a, out)
         return out
+    }
+}
+
+extension LivePhotoMaker {
+    /// Waits for an input to accept data. Throws instead of spinning forever when the
+    /// writer has failed (it never becomes ready then) or nothing happens for 30 s.
+    static func waitUntilReady(_ input: AVAssetWriterInput, writer: AVAssetWriter) async throws {
+        let deadline = Date().addingTimeInterval(30)
+        while !input.isReadyForMoreMediaData {
+            if writer.status == .failed || writer.status == .cancelled {
+                throw MakeError.writeFailed(writer.error?.localizedDescription ?? "writer stopped")
+            }
+            if Date() > deadline { throw MakeError.writeFailed("writer not ready for 30 s") }
+            try await Task.sleep(nanoseconds: 2_000_000)
+        }
     }
 }
