@@ -111,7 +111,7 @@ const rainbow = Array.from({ length: 256 }, (_, i) => hsv(i / 256, 0.75, 1));
 // ---------- samples ----------
 
 function plasma() {
-  const w = 128, h = 128, n = 24;
+  const w = 600, h = 600, n = 24, k = 128 / 600; // drawn at 128 px scale
   const frames = [];
   for (let f = 0; f < n; f++) {
     const t = (f / n) * Math.PI * 2;
@@ -119,10 +119,10 @@ function plasma() {
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const v =
-          Math.sin(x / 11 + t) +
-          Math.sin(y / 9 - t) +
-          Math.sin((x + y) / 15 + t) +
-          Math.sin(Math.hypot(x - 64, y - 64) / 8 - t);
+          Math.sin((x * k) / 11 + t) +
+          Math.sin((y * k) / 9 - t) +
+          Math.sin(((x + y) * k) / 15 + t) +
+          Math.sin(Math.hypot(x * k - 64, y * k - 64) / 8 - t);
         px[y * w + x] = Math.floor(((v + 4) / 8) * 31.99) * 8;
       }
     }
@@ -132,7 +132,7 @@ function plasma() {
 }
 
 function orbit() {
-  const w = 160, h = 160, n = 30;
+  const w = 600, h = 600, n = 30, k = 600 / 160;
   const palette = [[12, 14, 32]];
   for (let i = 1; i < 256; i++) palette.push(hsv(i / 255, 0.8, 1));
   const dots = 6;
@@ -140,16 +140,16 @@ function orbit() {
   for (let f = 0; f < n; f++) {
     const px = new Array(w * h).fill(0);
     for (let d = 0; d < dots; d++) {
-      const ring = 22 + d * 9;
+      const ring = (22 + d * 9) * k;
       const turns = d % 2 === 0 ? 1 : -1;
       const a = (f / n) * Math.PI * 2 * turns + (d * Math.PI) / 3;
-      const cx = 80 + Math.cos(a) * ring;
-      const cy = 80 + Math.sin(a) * ring;
+      const cx = w / 2 + Math.cos(a) * ring;
+      const cy = h / 2 + Math.sin(a) * ring;
       const colour = 1 + Math.floor((d / dots) * 254);
-      for (let y = Math.floor(cy - 8); y <= cy + 8; y++) {
-        for (let x = Math.floor(cx - 8); x <= cx + 8; x++) {
+      for (let y = Math.floor(cy - 8 * k); y <= cy + 8 * k; y++) {
+        for (let x = Math.floor(cx - 8 * k); x <= cx + 8 * k; x++) {
           if (x < 0 || y < 0 || x >= w || y >= h) continue;
-          if (Math.hypot(x - cx, y - cy) <= 7) px[y * w + x] = colour;
+          if (Math.hypot(x - cx, y - cy) <= 7 * k) px[y * w + x] = colour;
         }
       }
     }
@@ -160,15 +160,15 @@ function orbit() {
 
 function waves() {
   // 16:9 so aspect-fill cropping can be seen on the small (square) widget
-  const w = 224, h = 126, n = 20;
+  const w = 800, h = 450, n = 20, k = 450 / 126;
   const frames = [];
   for (let f = 0; f < n; f++) {
     const t = (f / n) * Math.PI * 2;
     const px = new Array(w * h);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        const wave = Math.sin((x / w) * Math.PI * 4 + t) * 18;
-        px[y * w + x] = (Math.floor((y + wave) / 8 + (f / n) * 8) % 32 + 32) % 32 * 8;
+        const wave = Math.sin((x / w) * Math.PI * 4 + t) * 18 * k;
+        px[y * w + x] = (Math.floor((y + wave) / (8 * k) + (f / n) * 8) % 32 + 32) % 32 * 8;
       }
     }
     frames.push(px);

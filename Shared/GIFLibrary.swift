@@ -91,6 +91,32 @@ enum GIFDecoder {
     /// Widget extensions are killed at roughly 30 MB, so the widget passes a
     /// conservative budget. Dropped frames donate their delay to the kept frame,
     /// so the loop keeps its original length.
+    /// Decodes for a widget of `widgetPixels`: frames sized to cover it (see `FramePlan`),
+    /// trading frame count for resolution to stay within `memoryBudget`.
+    static func decode(url: URL, widgetPixels: CGSize, maxFrames: Int, memoryBudget: Int) throws -> (DecodedGIF, FramePlan.Plan) {
+        let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard
+            let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions),
+            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = props[kCGImagePropertyPixelWidth] as? Int,
+            let height = props[kCGImagePropertyPixelHeight] as? Int
+        else { throw GIFDecodeError.cannotOpen(url.lastPathComponent) }
+        let plan = FramePlan.make(
+            source: CGSize(width: width, height: height),
+            sourceFrames: CGImageSourceGetCount(source),
+            widget: widgetPixels,
+            maxFrames: maxFrames,
+            memoryBudget: memoryBudget
+        )
+        let gif = try decode(
+            url: url,
+            maxFrames: plan.count,
+            maxPixelSize: Int(max(plan.size.width, plan.size.height).rounded(.up)),
+            memoryBudget: Int.max / 2
+        )
+        return (gif, plan)
+    }
+
     static func decode(
         url: URL,
         maxFrames: Int,
@@ -155,5 +181,59 @@ enum GIFDecoder {
             ?? (gif[kCGImagePropertyGIFDelayTime] as? Double)
             ?? 0.1
         return delay < 0.02 ? 0.1 : delay
+    }
+}
+
+/// Chooses frame size and count for a widget.
+///
+/// - Size: just enough to aspect-fill the widget at its real pixel size, never
+///   larger than the source. WidgetKit refuses to archive an image whose area is
+///   more than about 1.44x the widget's pixel area (the widget then renders
+///   blank), so each frame is capped at 1.2x that area.
+/// - Count: as many frames as fit in the memory budget (decoded RGBA), at least
+///   `minFrames` (resolution drops further if even that does not fit).
+enum FramePlan {
+    struct Plan {
+        var size: CGSize
+        var count: Int
+        var widget: CGSize
+
+        var summary: String {
+            "\(count) frames at \(Int(size.width))x\(Int(size.height)) for widget \(Int(widget.width))x\(Int(widget.height)) px"
+        }
+    }
+
+    static let minFrames = 8
+    static let maxAreaFactor: CGFloat = 1.2
+
+    /// Screen scale for widget points (3 on current iPhones).
+    static var screenScale: CGFloat {
+        let scale = UIScreen.main.scale
+        return scale >= 1 ? scale : 3
+    }
+
+    static func widgetPixels(points: CGSize) -> CGSize {
+        let size = points.width > 0 && points.height > 0 ? points : CGSize(width: 170, height: 170)
+        return CGSize(width: size.width * screenScale, height: size.height * screenScale)
+    }
+
+    static func make(source: CGSize, sourceFrames: Int, widget: CGSize, maxFrames: Int, memoryBudget: Int) -> Plan {
+        guard source.width > 0, source.height > 0 else { return Plan(size: source, count: 1, widget: widget) }
+        var scale = min(1, max(widget.width / source.width, widget.height / source.height))
+        let maxArea = maxAreaFactor * widget.width * widget.height
+        let area = source.width * source.height * scale * scale
+        if area > maxArea { scale *= (maxArea / area).squareRoot() }
+        var size = CGSize(width: (source.width * scale).rounded(), height: (source.height * scale).rounded())
+
+        let available = max(1, min(sourceFrames, maxFrames))
+        let frameBytes = max(1, size.width * size.height * 4)
+        var count = min(available, Int(Double(memoryBudget) / Double(frameBytes)))
+        let floor = min(minFrames, available)
+        if count < floor {
+            count = floor
+            let shrink = (Double(memoryBudget) / (Double(count) * Double(frameBytes))).squareRoot()
+            size = CGSize(width: (size.width * shrink).rounded(.down), height: (size.height * shrink).rounded(.down))
+        }
+        return Plan(size: size, count: max(1, count), widget: widget)
     }
 }

@@ -24,9 +24,12 @@ each frame with an arc of a very large circle. The arcs tile 360 degrees, each s
 by its frame's delay, and all of them rotate once per loop, so the frames sweep past
 the widget one at a time. See `Widget/AnimatedGIFView.swift`.
 
-Limits, to stay inside the widget extension's ~30 MB memory cap: at most 48 frames
-(longer GIFs drop frames evenly and keep their total length) and about 10 MB of
-decoded bitmaps, so long or large GIFs are shown at lower resolution.
+Quality vs memory: frames are decoded at the widget's real pixel size (points x screen
+scale, just enough to fill it, never above the source), within about 18 MB of decoded
+bitmaps (the extension is killed near 30 MB). Long GIFs keep fewer frames (min 8, max 48,
+same loop length) rather than dropping resolution. Each frame is also kept under 1.2x the
+widget's pixel area, because WidgetKit renders a blank widget for larger images.
+Debug mode shows the chosen frame size and count.
 
 ## Adding GIFs
 

@@ -20,7 +20,8 @@ struct GIFProvider: AppIntentTimelineProvider {
     /// Frame and memory caps. Widget extensions are killed at roughly 30 MB,
     /// and every decoded frame is held as a bitmap while WidgetKit archives the view.
     static let maxFrames = 48
-    static let memoryBudget = 8 * 1024 * 1024
+    /// Decoded RGBA budget for all frames together; leaves room under the ~30 MB limit.
+    static let memoryBudget = 18 * 1024 * 1024
 
     func placeholder(in context: Context) -> GIFEntry {
         GIFEntry(date: .now)
@@ -47,9 +48,10 @@ struct GIFProvider: AppIntentTimelineProvider {
         let item = clipID == nil ? GIFLibrary.item(id: configuration.gif?.id) : nil
         entry.name = item?.displayName ?? configuration.gif?.title ?? ""
 
-        // Enough pixels for a sharp aspect-fill at 2x; the budget may lower it further.
-        let longest = max(context.displaySize.width, context.displaySize.height)
-        let maxPixelSize = min(720, Int(max(longest, 158) * 2))
+        // The widget's real pixel size (points x screen scale); the iPhone Duo's
+        // unfolded screen has much larger widgets than a normal iPhone.
+        let widgetPixels = FramePlan.widgetPixels(points: context.displaySize)
+        var planLine: String?
 
         let start = Date()
         var clipLine: String?
@@ -62,11 +64,15 @@ struct GIFProvider: AppIntentTimelineProvider {
                 if let clip = catalog?.clips.first(where: { $0.id == clipID }) {
                     do {
                         let result = try await withTimeout(seconds: 15) {
-                            try await ClipFrames.load(clip: clip, memoryBudget: Self.memoryBudget, allowDownload: allowNetwork)
+                            try await ClipFrames.load(
+                                clip: clip, widgetPixels: widgetPixels,
+                                memoryBudget: Self.memoryBudget, allowDownload: allowNetwork
+                            )
                         }
                         entry.gif = mode == .still
                             ? DecodedGIF(frames: Array(result.gif.frames.prefix(1)), durations: [1])
                             : result.gif
+                        planLine = result.plan.summary
                         clipLine = "clip \(clipID): \(result.cacheHit ? "cached" : "downloaded in \(result.downloadMs) ms")"
                     } catch {
                         entry.error = "clip: \(error.localizedDescription)"
@@ -77,12 +83,14 @@ struct GIFProvider: AppIntentTimelineProvider {
             }
         } else if let item, mode != .rotationTest {
             do {
-                entry.gif = try GIFDecoder.decode(
+                let (gif, plan) = try GIFDecoder.decode(
                     url: item.url,
+                    widgetPixels: widgetPixels,
                     maxFrames: mode == .still ? 1 : Self.maxFrames,
-                    maxPixelSize: maxPixelSize,
                     memoryBudget: Self.memoryBudget
                 )
+                entry.gif = gif
+                planLine = plan.summary
             } catch {
                 entry.error = error.localizedDescription
             }
@@ -105,7 +113,8 @@ struct GIFProvider: AppIntentTimelineProvider {
             if let gif = entry.gif {
                 lines += [
                     "frames \(gif.frames.count)/\(gif.sourceFrameCount), failed \(gif.failedFrames)",
-                    "frame px \(Int(gif.pixelSize.width))x\(Int(gif.pixelSize.height)), cap \(maxPixelSize)",
+                    "frame px \(Int(gif.pixelSize.width))x\(Int(gif.pixelSize.height)), screen \(Int(FramePlan.screenScale))x",
+                    "plan: \(planLine ?? "n/a")",
                     String(format: "bitmaps %.1f MB, loop %.2fs", Double(gif.bitmapBytes) / 1_048_576, gif.totalDuration),
                 ]
             }
@@ -156,6 +165,7 @@ struct GIFWidgetView: View {
             if let frame = entry.gif?.frames.first {
                 Image(uiImage: frame)
                     .resizable()
+                    .interpolation(.high)
                     .scaledToFill()
             } else {
                 MessageView(entry: entry)

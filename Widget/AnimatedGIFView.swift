@@ -93,7 +93,7 @@ struct AnimatedGIFView: View {
     private func frameImage(_ i: Int) -> some View {
         Image(uiImage: gif.frames[i])
             .resizable()
-            .interpolation(.medium)
+            .interpolation(.high)
             .scaledToFill()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
