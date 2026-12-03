@@ -71,11 +71,12 @@ struct AnimateForWidgetView: View {
                     Button("Preview") { Task { await run(save: false) } }
                         .buttonStyle(.bordered)
                     Button("Save to My GIFs") { Task { await run(save: true) } }
+                        .accessibilityIdentifier("animate.save")
                         .buttonStyle(.borderedProminent)
                 }
                 .disabled(busy)
 
-                if let status { Text(status).font(.footnote).multilineTextAlignment(.center) }
+                if let status { Text(status).font(.footnote).multilineTextAlignment(.center).accessibilityIdentifier("animate.status") }
                 if let recipeCode { RecipeCodeView(code: recipeCode) }
                 Text("Then: long-press the widget > Edit Widget and paste the code, or pick it under Source.")
                     .font(.footnote).foregroundStyle(.secondary)

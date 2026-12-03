@@ -3,6 +3,7 @@
 //  GIFWidget
 //
 
+import MediaPlayer
 import SwiftUI
 import WidgetKit
 
@@ -42,6 +43,10 @@ struct AboutTab: View {
 
                 Section("Diagnostics") {
                     LabeledContent("Last Live Photo export", value: Breadcrumbs.lastExport)
+                    LabeledContent("Peak memory", value: "\(MemoryMonitor.shared.peakMB) MB (now \(MemoryMonitor.shared.currentMB) MB)")
+                        .accessibilityIdentifier("about.peakMemory")
+                    LabeledContent("Now Playing", value: MPNowPlayingInfoCenter.default().nowPlayingInfo == nil ? "none" : "set")
+                        .accessibilityIdentifier("about.nowPlaying")
                     LabeledContent("AI upscaler", value: Upscaler.isBundled ? "bundled" : "not in this build (Lanczos)")
                     Text(Breadcrumbs.tail()).font(.caption2.monospaced()).textSelection(.enabled)
                     ShareLink(item: Breadcrumbs.url) { Label("Share app log", systemImage: "doc.text") }

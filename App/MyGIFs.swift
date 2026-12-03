@@ -234,8 +234,19 @@ struct MyGIFsSection: View {
             }
             .disabled(model.busy)
 
+            if MemoryMonitor.isUITest {
+                // UI tests cannot drive the Photos picker: import a bundled sample instead.
+                Button("Import bundled sample (test)") {
+                    Task {
+                        if let url = GIFLibrary.all.first?.url, let data = try? Data(contentsOf: url) {
+                            await model.importData(data, suggestedName: "Test sample", typeHint: .gif)
+                        }
+                    }
+                }
+                .accessibilityIdentifier("mygifs.importSample")
+            }
             if model.busy { ProgressView() }
-            if let status = model.status { Text(status).font(.footnote) }
+            if let status = model.status { Text(status).font(.footnote).accessibilityIdentifier("mygifs.status") }
 
             if !model.rows.isEmpty {
                 HStack {
@@ -255,6 +266,7 @@ struct MyGIFsSection: View {
                         .disabled(selected.isEmpty)
                     } else {
                         Button("Delete all", role: .destructive) { confirmDeleteAll = true }
+                            .accessibilityIdentifier("mygifs.deleteAll")
                     }
                 }
                 .buttonStyle(.borderless)

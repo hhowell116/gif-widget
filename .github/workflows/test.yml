@@ -1,0 +1,124 @@
+name: Simulator tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner label"
+        default: macos-26
+        type: choice
+        options: [macos-26, macos-26-intel]
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      BUNDLE_ID: io.github.hhowell116.gifwidget
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache Core ML upscaler
+        id: srcache
+        uses: actions/cache@v4
+        with:
+          path: Models/AnimeSR.mlpackage
+          key: animesr-${{ runner.os }}-${{ hashFiles('tools/convert_sr_model.py') }}
+
+      - name: Convert Real-ESRGAN anime model to Core ML
+        if: steps.srcache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          python -m pip install --quiet "torch==2.2.2" "numpy==1.26.4" "coremltools==8.0"
+          mkdir -p Models
+          python tools/convert_sr_model.py Models/AnimeSR.mlpackage
+
+      - name: Generate Xcode project
+        run: brew install xcodegen && xcodegen generate
+
+      - name: Pick and boot simulators (iPhone + iPad for wide layouts)
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available --json > devices.json
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json, re
+          data = json.load(open("devices.json"))["devices"]
+          def version(key):
+              m = re.search(r"iOS-(\d+)-(\d+)", key)
+              return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+          runtimes = sorted((k for k in data if "iOS" in k and data[k]), key=version, reverse=True)
+          def pick(words):
+              for rt in runtimes:
+                  for d in data[rt]:
+                      if all(w in d["name"] for w in words):
+                          return d["udid"], d["name"], rt
+              return None
+          phone = pick(["iPhone", "Pro Max"]) or pick(["iPhone"])
+          pad = pick(["iPad Pro"]) or pick(["iPad"])
+          print(f"IPHONE={phone[0]}\nIPHONE_NAME={phone[1]} ({phone[2]})")
+          print(f"IPAD={pad[0]}\nIPAD_NAME={pad[1]} ({pad[2]})")
+          PY
+          cat "$GITHUB_ENV"
+          for id in "$IPHONE" "$IPAD"; do
+            xcrun simctl boot "$id" || true
+            xcrun simctl bootstatus "$id" -b
+            xcrun simctl privacy "$id" grant photos "$BUNDLE_ID" || true
+            xcrun simctl privacy "$id" grant photos-add "$BUNDLE_ID" || true
+          done
+
+      - name: Start screen recording (iPhone)
+        run: |
+          nohup xcrun simctl io "$IPHONE" recordVideo --codec=h264 --force iphone-run.mov > record.log 2>&1 &
+          echo $! > record.pid
+
+      - name: Unit + UI tests (iPhone and iPad)
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project GIFWidget.xcodeproj -scheme GIFWidget \
+            -destination "id=$IPHONE" -destination "id=$IPAD" \
+            -resultBundlePath TestResults.xcresult \
+            -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
+            2>&1 | tee test.log | grep -E "Test Case .*(passed|failed)|error:|PIPELINE|EFFECT|UPSCALER|TILES|OPEN|SAVE|MEMORY|NOWPLAYING|ANIMATE|Executed|\*\* TEST" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" test.log
+
+      - name: Stop screen recording
+        if: always()
+        run: |
+          if [ -f record.pid ]; then kill -INT "$(cat record.pid)" || true; sleep 5; fi
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Simulator tests"
+            echo "iPhone: $IPHONE_NAME, iPad: $IPAD_NAME"
+            echo '```'
+            grep -E "Test Case .*(passed|failed)" test.log | sed -E 's/.*Test Case .-\[([^ ]+) ([^]]+)\]. (passed|failed) \(([0-9.]+) seconds\)/\3 \1.\2 \4s/' | sort | uniq
+            grep -E "Executed [0-9]+ tests" test.log | tail -2
+            grep -E "MEMORY|SAVE|ANIMATE|NOWPLAYING|UPSCALER" test.log | sed 's/^.*\(MEMORY\|HOME SAVE\|LIVE SAVE\|ANIMATE\|NOWPLAYING\|UPSCALER\)/\1/' | head -40
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-test-results
+          path: |
+            TestResults.xcresult
+            test.log
+            iphone-run.mov
+          if-no-files-found: warn

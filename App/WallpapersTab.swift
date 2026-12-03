@@ -30,6 +30,7 @@ struct LockWallpapersTab: View {
                         Tile(url: item.posterURL, badge: "LIVE")
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("lock.tile."+item.id)
                 }
             }
             .navigationTitle("Lock Screen")
@@ -63,6 +64,7 @@ struct HomeWallpapersTab: View {
                         Tile(url: item.thumbURL ?? item.imageURL, badge: item.isDuo ? "DUO" : "PORTRAIT")
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("home.tile."+item.id)
                 }
             }
             .navigationTitle("Home Screen")
@@ -297,6 +299,7 @@ struct WallpaperDetail: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .disabled(image == nil || busy)
+                .accessibilityIdentifier("home.save")
                 Text("Saves the whole picture at full quality, AI-enlarged if needed so it stays sharp on every Duo screen. Frame it in Settings > Wallpaper (pinch to zoom out, or Extend).")
                     .font(.caption).foregroundStyle(.secondary)
 
@@ -384,7 +387,7 @@ struct WallpaperDetail: View {
                     .buttonStyle(.bordered)
                 }
 
-                if let status { Text(status).font(.footnote).multilineTextAlignment(.center) }
+                if let status { Text(status).font(.footnote).multilineTextAlignment(.center).accessibilityIdentifier("home.status") }
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.isDuo
@@ -686,6 +689,7 @@ struct LiveWallpaperDetail: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .disabled(busy || sources.isEmpty)
+                .accessibilityIdentifier("live.save")
                 if busy {
                     HStack {
                         ProgressView()
@@ -758,6 +762,7 @@ struct LiveWallpaperDetail: View {
                 }
                 .buttonStyle(.bordered)
                 .disabled(busy || sources.isEmpty)
+                .accessibilityIdentifier("live.loop")
 
                 Button {
                     Task { await saveVideoOnly() }
@@ -767,7 +772,7 @@ struct LiveWallpaperDetail: View {
                 .buttonStyle(.bordered)
                 .disabled(busy || item.videoURL == nil)
 
-                if let status { Text(status).font(.footnote).multilineTextAlignment(.center) }
+                if let status { Text(status).font(.footnote).multilineTextAlignment(.center).accessibilityIdentifier("live.status") }
 
                 if let source = item.sourceURL {
                     Link("Source: \(source.host ?? "page")", destination: source).font(.footnote)

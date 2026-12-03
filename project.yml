@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.9.1"
-    CURRENT_PROJECT_VERSION: "18"
+    MARKETING_VERSION: "0.9.2"
+    CURRENT_PROJECT_VERSION: "19"
     TARGETED_DEVICE_FAMILY: "1"
     # Unsigned build; Sideloadly signs with your Apple ID.
     CODE_SIGN_STYLE: Manual
@@ -61,7 +61,10 @@ targets:
     dependencies:
       - target: GIFWidgetExtension
         embed: true
-    scheme: {}
+    scheme:
+      testTargets:
+        - GIFWidgetTests
+        - GIFWidgetUITests
 
   GIFWidgetExtension:
     type: app-extension
@@ -88,3 +91,29 @@ targets:
         APPLICATION_EXTENSION_API_ONLY: "YES"
     dependencies:
       - package: ClockHandKit
+
+  # Simulator tests (see .github/workflows/test.yml). Hosted by the app so the bundled
+  # GIFs and the Core ML model are available.
+  GIFWidgetTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+    dependencies:
+      - target: GIFWidget
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.hhowell116.gifwidget.tests
+
+  GIFWidgetUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    dependencies:
+      - target: GIFWidget
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.hhowell116.gifwidget.uitests

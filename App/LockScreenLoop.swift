@@ -337,6 +337,7 @@ struct NowLoopingBar: View {
                 Text("Now looping: \(title)").lineLimit(1)
                 Spacer()
                 Button("Stop") { looper.stop() }.buttonStyle(.borderedProminent).controlSize(.small)
+                    .accessibilityIdentifier("loop.stop")
             }
             .font(.subheadline)
             .padding(.horizontal)

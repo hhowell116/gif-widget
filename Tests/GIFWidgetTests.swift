@@ -1,0 +1,119 @@
+//
+//  GIFWidgetTests.swift
+//  Unit tests for the pipeline the widget and app share (run in the simulator, hosted
+//  by the app so the bundled GIFs and the Core ML model are available).
+//
+
+import XCTest
+@testable import GIFWidget
+
+final class FramePipelineTests: XCTestCase {
+    /// Widget pixel sizes like an iPhone and the larger unfolded iPhone Duo (3x).
+    private let widgetSizes: [(String, CGSize)] = [
+        ("small", CGSize(width: 510, height: 510)),
+        ("medium", CGSize(width: 1092, height: 510)),
+        ("large", CGSize(width: 1092, height: 1146)),
+        ("duo-large", CGSize(width: 1560, height: 1620)),
+    ]
+    private let widgetLimit = 30 * 1024 * 1024
+    private let budget = 18 * 1024 * 1024
+
+    func testBundledGIFsStayWithinWidgetMemoryForEveryQuality() throws {
+        let items = GIFLibrary.all
+        XCTAssertFalse(items.isEmpty, "no bundled GIFs")
+        for item in items {
+            for (name, pixels) in widgetSizes {
+                for fps in [nil, 15.0, 24.0] as [Double?] {
+                    let (gif, plan) = try GIFDecoder.decode(
+                        url: item.url, widgetPixels: pixels, maxFrames: 72, memoryBudget: budget, targetFPS: fps
+                    )
+                    let label = "\(item.id) \(name) fps=\(fps.map { String($0) } ?? "sharp")"
+                    XCTAssertLessThanOrEqual(gif.bitmapBytes, Int(Double(budget) * 1.1), label)
+                    XCTAssertLessThan(gif.bitmapBytes, widgetLimit, label)
+                    // WidgetKit's archive limit: each frame under ~1.44x the widget's pixel area.
+                    XCTAssertLessThanOrEqual(
+                        Double(gif.pixelSize.width * gif.pixelSize.height),
+                        Double(pixels.width * pixels.height) * 1.44, label
+                    )
+                    if let fps {
+                        let rate = Double(gif.frames.count) / max(gif.totalDuration, 0.01)
+                        XCTAssertGreaterThanOrEqual(rate, min(fps, Double(plan.count) / gif.totalDuration) * 0.9, label)
+                    }
+                    print("PIPELINE \(label): \(gif.frames.count) frames \(Int(gif.pixelSize.width))x\(Int(gif.pixelSize.height)), \(gif.bitmapBytes / 1024) KB")
+                }
+            }
+        }
+    }
+
+    func testEffectsStayWithinWidgetBudget() {
+        let crop = DuoMaster.render(size: CGSize(width: 1200, height: 1260)) { ctx in
+            UIColor.systemTeal.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 1200, height: 1260))
+        }
+        for effect in WallpaperEffect.allCases {
+            let start = Date()
+            let result = EffectRenderer.render(crop: crop, effect: effect, target: CGSize(width: 1092, height: 1146), preview: false)
+            let bytes = result.frames.reduce(0) { $0 + Int($1.size.width * $1.size.height * 4) }
+                + Int(result.base.size.width * result.base.size.height * 4)
+            XCTAssertLessThan(bytes, widgetLimit, effect.rawValue)
+            XCTAssertGreaterThanOrEqual(result.frames.count, 24, effect.rawValue)
+            print("EFFECT \(effect.rawValue): \(result.frames.count) frames, \(bytes / 1024) KB, \(String(format: "%.1f", Date().timeIntervalSince(start)))s")
+        }
+    }
+
+    func testRecipeCodeRoundTrip() {
+        let recipe = AnimationRecipe(wallpaperID: "0wvj2x", master: .original, effect: .embers,
+                                     crop: CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.25))
+        let parsed = AnimationRecipe(code: recipe.code)
+        XCTAssertEqual(parsed?.wallpaperID, "0wvj2x")
+        XCTAssertEqual(parsed?.effect, .embers)
+        XCTAssertEqual(parsed?.crop.minX ?? 0, 0.1, accuracy: 0.0001)
+        XCTAssertNil(AnimationRecipe(code: "nonsense"))
+    }
+
+    func testCoverRectNeverPads() {
+        let rect = DuoMaster.coverRect(source: CGSize(width: 2160, height: 3840), aspect: DuoScreen.innerAspect,
+                                       focal: CGPoint(x: 0.9, y: 0.1))
+        XCTAssertGreaterThanOrEqual(rect.minX, 0)
+        XCTAssertGreaterThanOrEqual(rect.minY, 0)
+        XCTAssertLessThanOrEqual(rect.maxX, 2160.5)
+        XCTAssertEqual(rect.width / rect.height, DuoScreen.innerAspect, accuracy: 0.01)
+    }
+}
+
+final class CalibrationTests: XCTestCase {
+    func testDetectsMagentaWidgets() throws {
+        let screen = CGSize(width: 1398, height: 2034)
+        let small = CGRect(x: 90, y: 300, width: 470, height: 470)
+        let medium = CGRect(x: 90, y: 1000, width: 1218, height: 470)
+        let image = DuoMaster.render(size: screen) { ctx in
+            UIColor(red: 0.1, green: 0.2, blue: 0.3, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: screen))
+            UIColor(red: 1, green: 0, blue: 1, alpha: 1).setFill()
+            UIBezierPath(roundedRect: small, cornerRadius: 60).fill()
+            UIBezierPath(roundedRect: medium, cornerRadius: 60).fill()
+        }
+        let slots = CalibrationDetector.detect(try XCTUnwrap(image.cgImage))
+        XCTAssertEqual(slots.count, 2)
+        let found = slots.map(\.rect)
+        XCTAssertEqual(found[0].minX, small.minX, accuracy: 3)
+        XCTAssertEqual(found[0].width, small.width, accuracy: 4)
+        XCTAssertEqual(found[1].height, medium.height, accuracy: 4)
+        XCTAssertEqual(slots[1].family, "medium")
+    }
+}
+
+final class UpscalerTests: XCTestCase {
+    func testUpscalesToExactSize() throws {
+        let image = DuoMaster.render(size: CGSize(width: 300, height: 400)) { ctx in
+            UIColor.orange.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 300, height: 400))
+        }
+        let start = Date()
+        let (output, method) = Upscaler.resize(image, to: CGSize(width: 600, height: 800), enhance: true)
+        XCTAssertEqual(output.size.width, 600)
+        XCTAssertEqual(output.size.height, 800)
+        print("UPSCALER method=\(method.rawValue) bundled=\(Upscaler.isBundled) in \(String(format: "%.2f", Date().timeIntervalSince(start)))s")
+        if Upscaler.isBundled { XCTAssertEqual(method, .ai) }
+    }
+}

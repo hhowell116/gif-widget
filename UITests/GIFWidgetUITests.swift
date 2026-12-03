@@ -1,0 +1,209 @@
+//
+//  GIFWidgetUITests.swift
+//  End-to-end checks in the simulator: every tab and wallpaper opens quickly, saves
+//  complete, the Lock Screen loop stops cleanly, My GIFs import/delete works, and peak
+//  memory stays reasonable. Screenshots are attached to the result bundle.
+//
+//  Device-only (not testable here): Lock Screen Motion, Now Playing full-screen
+//  artwork, WidgetKit animation on the Home Screen.
+//
+
+import XCTest
+
+final class GIFWidgetUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = true
+        app = XCUIApplication()
+        app.launchArguments = ["-uitest"]
+        app.launch()
+        // Photos permission is granted with simctl before the run; dismiss any leftover alert.
+        addUIInterruptionMonitor(withDescription: "Photos") { alert in
+            for label in ["Allow Full Access", "Allow Access to All Photos", "Allow", "OK"] where alert.buttons[label].exists {
+                alert.buttons[label].tap()
+                return true
+            }
+            return false
+        }
+    }
+
+    private func shot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func tab(_ name: String) {
+        app.tabBars.buttons[name].tap()
+    }
+
+    private func peakMemoryMB() -> Int {
+        tab("About")
+        let label = app.descendants(matching: .any)["about.peakMemory"].firstMatch
+        _ = label.waitForExistence(timeout: 5)
+        let text = (label.value as? String) ?? label.label
+        let number = text.split(separator: " ").compactMap { Int($0) }.first ?? -1
+        print("MEMORY peak \(number) MB (\(text))")
+        return number
+    }
+
+    /// Waits until a status text contains one of `markers`; returns seconds taken.
+    @discardableResult
+    private func waitForStatus(_ id: String, containing markers: [String], timeout: TimeInterval) -> TimeInterval {
+        let start = Date()
+        let status = app.staticTexts[id].firstMatch
+        while Date().timeIntervalSince(start) < timeout {
+            if status.exists, markers.contains(where: { status.label.contains($0) }) { break }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        let elapsed = Date().timeIntervalSince(start)
+        XCTAssertTrue(status.exists && markers.contains(where: { status.label.contains($0) }),
+                      "\(id) did not reach \(markers) in \(Int(timeout))s: \(status.exists ? status.label : "missing")")
+        return elapsed
+    }
+
+    func test1_EveryTabAndEveryWallpaperOpensQuickly() {
+        for name in ["Widgets", "Lock", "Home", "Layouts", "About"] {
+            tab(name)
+            shot("tab-\(name)")
+        }
+        for (tabName, prefix) in [("Home", "home.tile."), ("Lock", "lock.tile.")] {
+            tab(tabName)
+            let tiles = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix))
+            XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20), "no \(tabName) tiles (catalog not loaded?)")
+            let ids = (0 ..< tiles.count).map { tiles.element(boundBy: $0).identifier }
+            print("TILES \(tabName): \(ids.count)")
+            for id in ids {
+                let tile = app.descendants(matching: .any)[id].firstMatch
+                var tries = 0
+                while !tile.isHittable && tries < 8 { app.swipeUp(); tries += 1 }
+                let start = Date()
+                tile.tap()
+                let back = app.navigationBars.buttons.element(boundBy: 0)
+                let opened = back.waitForExistence(timeout: 2)
+                let elapsed = Date().timeIntervalSince(start)
+                print("OPEN \(id) in \(String(format: "%.2f", elapsed))s")
+                XCTAssertTrue(opened, "\(id) detail did not appear within 2 s")
+                // Still responsive: the back button works right away.
+                if opened { back.tap() }
+                _ = app.tabBars.firstMatch.waitForExistence(timeout: 2)
+            }
+            shot("after-opening-all-\(tabName)")
+        }
+        XCTAssertLessThan(peakMemoryMB(), 1200)
+    }
+
+    func test2_SaveHomeWallpapers() {
+        tab("Home")
+        let tiles = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "home.tile."))
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
+        for index in 0 ..< min(2, tiles.count) {
+            tiles.element(boundBy: index).tap()
+            let save = app.buttons["home.save"].firstMatch
+            XCTAssertTrue(save.waitForExistence(timeout: 10))
+            // Enabled once the working copy is decoded.
+            let ready = NSPredicate(format: "isEnabled == true")
+            expectation(for: ready, evaluatedWith: save)
+            waitForExpectations(timeout: 60)
+            save.tap()
+            let seconds = waitForStatus("home.status", containing: ["✓", "failed"], timeout: 120)
+            print("HOME SAVE \(index) in \(String(format: "%.1f", seconds))s: \(app.staticTexts["home.status"].firstMatch.label)")
+            XCTAssertTrue(app.staticTexts["home.status"].firstMatch.label.contains("✓"))
+            shot("home-save-\(index)")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        }
+        XCTAssertLessThan(peakMemoryMB(), 1200)
+    }
+
+    func test3_SaveLivePhotos() {
+        tab("Lock")
+        let tiles = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "lock.tile."))
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
+        for index in 0 ..< min(2, tiles.count) {
+            tiles.element(boundBy: index).tap()
+            let save = app.buttons["live.save"].firstMatch
+            XCTAssertTrue(save.waitForExistence(timeout: 10))
+            save.tap()
+            // Includes downloading the source video on the runner's network.
+            let seconds = waitForStatus("live.status", containing: ["Saved as Live Photo", "No version", "Failed", "Cancelled", "?"], timeout: 300)
+            let text = app.staticTexts["live.status"].firstMatch.label
+            print("LIVE SAVE \(index) in \(String(format: "%.1f", seconds))s: \(text)")
+            XCTAssertTrue(text.contains("Saved as Live Photo ✓"), text)
+            shot("live-save-\(index)")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        }
+        XCTAssertLessThan(peakMemoryMB(), 1200)
+    }
+
+    func test4_LoopOnLockScreenStops() {
+        tab("Lock")
+        let tile = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "lock.tile.")).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 20))
+        tile.tap()
+        let loop = app.buttons["live.loop"].firstMatch
+        XCTAssertTrue(loop.waitForExistence(timeout: 10))
+        loop.tap()
+        let stop = app.buttons["loop.stop"].firstMatch
+        XCTAssertTrue(stop.waitForExistence(timeout: 240), "loop did not start")
+        shot("loop-running")
+        tab("About")
+        let nowPlaying = app.descendants(matching: .any)["about.nowPlaying"].firstMatch
+        XCTAssertTrue(nowPlaying.waitForExistence(timeout: 5))
+        print("NOWPLAYING while looping: \(nowPlaying.value as? String ?? nowPlaying.label)")
+        app.buttons["loop.stop"].firstMatch.tap()
+        // Leave and return to About so the label re-reads the Now Playing info.
+        tab("Widgets"); tab("About")
+        let after = app.descendants(matching: .any)["about.nowPlaying"].firstMatch
+        let text = (after.value as? String) ?? after.label
+        print("NOWPLAYING after stop: \(text)")
+        XCTAssertTrue(text.contains("none"), "Now Playing still set after Stop: \(text)")
+        XCTAssertFalse(app.buttons["loop.stop"].exists)
+        shot("loop-stopped")
+    }
+
+    func test5_MyGIFsImportAndDeleteAll() {
+        tab("Widgets")
+        let importButton = app.buttons["mygifs.importSample"].firstMatch
+        XCTAssertTrue(importButton.waitForExistence(timeout: 10))
+        importButton.tap()
+        waitForStatus("mygifs.status", containing: ["✓", "failed", "isn't"], timeout: 60)
+        shot("mygifs-imported")
+        let deleteAll = app.buttons["mygifs.deleteAll"].firstMatch
+        if deleteAll.waitForExistence(timeout: 10) {
+            deleteAll.tap()
+            let confirm = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Delete all ")).firstMatch
+            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+            confirm.tap()
+            // Photos asks to confirm deleting album items.
+            let photosDelete = app.alerts.buttons["Delete"].firstMatch
+            if photosDelete.waitForExistence(timeout: 5) { photosDelete.tap() }
+            let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            if springboard.alerts.buttons["Delete"].waitForExistence(timeout: 3) { springboard.alerts.buttons["Delete"].tap() }
+            waitForStatus("mygifs.status", containing: ["Deleted", "not deleted"], timeout: 30)
+        } else {
+            XCTFail("no Delete all button after import")
+        }
+        shot("mygifs-deleted")
+    }
+
+    func test6_AnimateForWidget() {
+        tab("Home")
+        let tile = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "home.tile.")).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 20))
+        tile.tap()
+        let animate = app.buttons["Animate for widget"].firstMatch
+        XCTAssertTrue(animate.waitForExistence(timeout: 60))
+        animate.tap()
+        let save = app.buttons["animate.save"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        save.tap()
+        let seconds = waitForStatus("animate.status", containing: ["✓", "failed"], timeout: 120)
+        let text = app.staticTexts["animate.status"].firstMatch.label
+        print("ANIMATE in \(String(format: "%.1f", seconds))s: \(text)")
+        XCTAssertTrue(text.contains("✓"), text)
+        shot("animate-saved")
+        XCTAssertLessThan(peakMemoryMB(), 1200)
+    }
+}
