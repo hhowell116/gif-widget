@@ -262,6 +262,14 @@ struct LiveWallpaperDetail: View {
                 }
 
                 Button {
+                    Task { await loopOnLockScreen() }
+                } label: {
+                    Label("Loop on Lock Screen", systemImage: "lock.rectangle.stack").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .disabled(busy || item.videoURL == nil)
+
+                Button {
                     Task { await saveVideoOnly() }
                 } label: {
                     Label("Save video only", systemImage: "film").frame(maxWidth: .infinity)
@@ -303,6 +311,26 @@ struct LiveWallpaperDetail: View {
         } else {
             Button { Task { await make(source: source, aspect: aspect) } } label: { label }
                 .buttonStyle(.bordered).disabled(busy)
+        }
+    }
+
+    /// Publishes a 3:4 loop as Now Playing animated artwork (iOS 26+).
+    private func loopOnLockScreen() async {
+        busy = true
+        defer { busy = false }
+        let highRes = UserDefaults.standard.bool(forKey: "loopHighRes")
+        // 3:4 crops best from the wide/4K source when there is one.
+        guard let url = (highRes ? duoSource?.videoURL : nil) ?? item.videoURL else { return }
+        do {
+            status = "Downloading video..."
+            let file = try await Caches.download(url, into: "live-downloads", fallbackExtension: "mp4", timeout: 300)
+            status = "Making loop..."
+            let loop = try await LoopMaker.make(from: file, size: highRes ? LoopMaker.high : LoopMaker.standard)
+            try LockScreenLooper.shared.start(title: item.title, loop: loop)
+            status = (LockScreenLooper.shared.lastResult ?? "Looping.")
+                + "\nLock the phone to see it. Stop it here or from the Lock Screen (pause)."
+        } catch {
+            status = "Failed: \(error.localizedDescription)"
         }
     }
 

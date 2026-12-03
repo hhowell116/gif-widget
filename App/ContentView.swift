@@ -19,6 +19,7 @@ struct ContentView: View {
             AboutTab()
                 .tabItem { Label("About", systemImage: "info.circle") }
         }
+        .safeAreaInset(edge: .top, spacing: 0) { NowLoopingBar() }
         .environmentObject(store)
         .task { await store.refresh() }
     }

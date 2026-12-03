@@ -9,6 +9,9 @@ import WidgetKit
 struct AboutTab: View {
     @EnvironmentObject private var store: CatalogStore
     @State private var cacheBytes: Int64 = Caches.size()
+    @ObservedObject private var looper = LockScreenLooper.shared
+    /// Hidden debug option: 1080x1440 Lock Screen loops when the source is big enough.
+    @AppStorage("loopHighRes") private var loopHighRes = false
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -21,6 +24,18 @@ struct AboutTab: View {
                 Section("App") {
                     LabeledContent("Version", value: version)
                     LabeledContent("iOS", value: UIDevice.current.systemVersion)
+                }
+
+                Section {
+                    LabeledContent("Animated artwork keys", value: looper.supportedKeys.isEmpty ? "none" : looper.supportedKeys.joined(separator: ", "))
+                    LabeledContent("Audio", value: looper.audioStatus)
+                    LabeledContent("Looping", value: looper.title ?? "no")
+                    if let result = looper.lastResult { Text(result).font(.caption) }
+                    Toggle("Loop at 1080x1440 (debug)", isOn: $loopHighRes)
+                } header: {
+                    Text("Lock Screen Loop diagnostics")
+                } footer: {
+                    Text("iOS shows only the still image in Low Power Mode, Low Data Mode, when hot, with Reduce Motion, or with Auto-Play Animated Images off.")
                 }
 
                 Section("Catalog") {
