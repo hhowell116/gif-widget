@@ -30,7 +30,7 @@ struct TestProvider: TimelineProvider {
 
 struct TestWidgetView: View {
     var entry: TestEntry
-    @Environment(.widgetRenderingMode) private var renderingMode
+    @Environment(\.widgetRenderingMode) private var renderingMode
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -45,7 +45,7 @@ struct TestWidgetView: View {
                 .font(.caption)
             Text(entry.date, style: .timer)
                 .font(.caption2.monospacedDigit())
-            Text("mode: (String(describing: renderingMode))")
+            Text("mode: \(String(describing: renderingMode))")
                 .font(.caption2)
         }
         .foregroundStyle(.white)
