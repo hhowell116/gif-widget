@@ -173,6 +173,36 @@
       "kind": "duo"
     },
     {
+      "id": "duo-berserk-eclipse-sunset-silhouette",
+      "title": "DUO REVEAL - Berserk: Eclipse sunset silhouette",
+      "imageURL": "https://w.wallhaven.cc/full/o3/wallhaven-o3x3d9.jpg",
+      "thumbURL": "https://th.wallhaven.cc/small/o3/o3x3d9.jpg",
+      "sourceURL": "https://wallhaven.cc/w/o3x3d9",
+      "width": 3840,
+      "height": 1964,
+      "kind": "duo"
+    },
+    {
+      "id": "duo-berserk-griffith-femto-armour-vs-guts",
+      "title": "DUO REVEAL - Berserk: Griffith-Femto armour vs Guts",
+      "imageURL": "https://w.wallhaven.cc/full/7p/wallhaven-7pk5w9.png",
+      "thumbURL": "https://th.wallhaven.cc/small/7p/7pk5w9.jpg",
+      "sourceURL": "https://wallhaven.cc/w/7pk5w9",
+      "width": 2560,
+      "height": 1440,
+      "kind": "duo"
+    },
+    {
+      "id": "duo-berserk-guts-and-griffith-snowy-dawn",
+      "title": "DUO REVEAL - Berserk: Guts and Griffith snowy dawn",
+      "imageURL": "https://w.wallhaven.cc/full/d6/wallhaven-d6wzrg.jpg",
+      "thumbURL": "https://th.wallhaven.cc/small/d6/d6wzrg.jpg",
+      "sourceURL": "https://wallhaven.cc/w/d6wzrg",
+      "width": 4096,
+      "height": 1982,
+      "kind": "duo"
+    },
+    {
       "id": "duo-berserk-misty-path",
       "title": "Berserk: Guts walking a foggy forest",
       "imageURL": "https://w.wallhaven.cc/full/dp/wallhaven-dpe35j.jpg",
@@ -499,6 +529,11 @@
       "kind": "duo"
     },
     {
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/hd/666/",
+        "videoWidth": 1920,
+        "videoHeight": 1080
+      },
       "id": "rx-7-neon-street",
       "title": "JDM: RX-7 in a rainy neon street",
       "sourceURL": "https://motionbgs.com/mazda-rx-7-standing-on-the-street",
@@ -509,14 +544,14 @@
       "videoHeight": 1080,
       "width": 1920,
       "height": 1080,
-      "kind": "duo",
-      "wide": {
-        "videoURL": "https://motionbgs.com/dl/hd/666/",
-        "videoWidth": 1920,
-        "videoHeight": 1080
-      }
+      "kind": "duo"
     },
     {
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/4k/9239/",
+        "videoWidth": 3840,
+        "videoHeight": 2160
+      },
       "id": "toji-heavenly-restriction",
       "title": "Jujutsu Kaisen: Toji in chains before a pale moon",
       "sourceURL": "https://motionbgs.com/toji-fushiguros-heavenly-restriction",
@@ -527,12 +562,7 @@
       "videoHeight": 2160,
       "width": 1920,
       "height": 1080,
-      "kind": "duo",
-      "wide": {
-        "videoURL": "https://motionbgs.com/dl/4k/9239/",
-        "videoWidth": 3840,
-        "videoHeight": 2160
-      }
+      "kind": "duo"
     }
   ],
   "clips": [
