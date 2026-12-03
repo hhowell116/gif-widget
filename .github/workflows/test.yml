@@ -10,6 +10,10 @@ on:
         default: macos-26
         type: choice
         options: [macos-26, macos-26-intel]
+      only:
+        description: "Optional -only-testing filter, e.g. GIFWidgetTests or GIFWidgetUITests/GIFWidgetUITests/test2_SaveHomeWallpapers"
+        default: ""
+        type: string
 
 concurrency:
   group: test-${{ github.ref }}
@@ -18,7 +22,7 @@ concurrency:
 jobs:
   test:
     runs-on: ${{ inputs.runner || 'macos-26' }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       # The image ships iOS 26.5 simulator runtimes; Xcode 26.6 does not list them as destinations.
       DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
@@ -51,26 +55,8 @@ jobs:
       - name: Pick and boot simulators (iPhone + iPad for wide layouts)
         run: |
           set -euo pipefail
-          xcrun simctl list runtimes | tail -5
           xcrun simctl list devices available --json > devices.json
-          python3 - <<'PY' >> "$GITHUB_ENV"
-          import json, re
-          data = json.load(open("devices.json"))["devices"]
-          def version(key):
-              m = re.search(r"iOS-(\d+)-(\d+)", key)
-              return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
-          runtimes = sorted((k for k in data if "iOS" in k and data[k]), key=version, reverse=True)
-          def pick(words):
-              for rt in runtimes:
-                  for d in data[rt]:
-                      if all(w in d["name"] for w in words):
-                          return d["udid"], d["name"], rt
-              return None
-          phone = pick(["iPhone", "Pro Max"]) or pick(["iPhone"])
-          pad = pick(["iPad Pro"]) or pick(["iPad"])
-          print(f"IPHONE={phone[0]}\nIPHONE_NAME={phone[1]} ({phone[2]})")
-          print(f"IPAD={pad[0]}\nIPAD_NAME={pad[1]} ({pad[2]})")
-          PY
+          python3 tools/pick_simulators.py devices.json >> "$GITHUB_ENV"
           # $GITHUB_ENV only applies to later steps; read the ids here too.
           IPHONE=$(grep "^IPHONE=" "$GITHUB_ENV" | tail -1 | cut -d= -f2)
           IPAD=$(grep "^IPAD=" "$GITHUB_ENV" | tail -1 | cut -d= -f2)
@@ -90,31 +76,39 @@ jobs:
       - name: Unit + UI tests (iPhone and iPad)
         run: |
           set -o pipefail
+          ONLY=()
+          if [ -n "${{ inputs.only }}" ]; then ONLY=(-only-testing "${{ inputs.only }}"); fi
           xcodebuild test \
             -project GIFWidget.xcodeproj -scheme GIFWidget \
             -destination "id=$IPHONE" -destination "id=$IPAD" \
             -resultBundlePath TestResults.xcresult \
             -parallel-testing-enabled NO \
+            "${ONLY[@]}" \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
-            2>&1 | tee test.log | grep -E "Test Case .*(passed|failed)|error:|PIPELINE|EFFECT|UPSCALER|TILES|OPEN|SAVE|MEMORY|NOWPLAYING|ANIMATE|Executed|\*\* TEST" || true
-          grep -q "\*\* TEST SUCCEEDED \*\*" test.log
+            > test.log 2>&1 || true
+          grep -E "Test case .*(passed|failed)|TEST (SUCCEEDED|FAILED)" test.log || true
+          grep -q "TEST SUCCEEDED" test.log
 
       - name: Stop screen recording
         if: always()
         run: |
           if [ -f record.pid ]; then kill -INT "$(cat record.pid)" || true; sleep 5; fi
 
+      - name: Failures and metrics
+        if: always()
+        run: python3 tools/ci_test_report.py
+
       - name: Summary
         if: always()
         run: |
           {
             echo "### Simulator tests"
-            echo "iPhone: $IPHONE_NAME, iPad: $IPAD_NAME"
-            echo '```'
-            grep -E "Test Case .*(passed|failed)" test.log | sed -E 's/.*Test Case .-\[([^ ]+) ([^]]+)\]. (passed|failed) \(([0-9.]+) seconds\)/\3 \1.\2 \4s/' | sort | uniq
-            grep -E "Executed [0-9]+ tests" test.log | tail -2
-            grep -E "MEMORY|SAVE|ANIMATE|NOWPLAYING|UPSCALER" test.log | sed 's/^.*\(MEMORY\|HOME SAVE\|LIVE SAVE\|ANIMATE\|NOWPLAYING\|UPSCALER\)/\1/' | head -40
-            echo '```'
+            echo "iPhone: $IPHONE_NAME / iPad: $IPAD_NAME"
+            echo "~~~"
+            grep -E "Test case .*(passed|failed) on" test.log | sort | uniq
+            cat failures.txt 2>/dev/null | head -60
+            grep -E "MEMORY|SAVE|ANIMATE|NOWPLAYING|UPSCALER|EFFECT|TILES" metrics.txt 2>/dev/null | head -80
+            echo "~~~"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test artifacts
@@ -125,5 +119,8 @@ jobs:
           path: |
             TestResults.xcresult
             test.log
+            failures.txt
+            metrics.txt
+            attachments
             iphone-run.mov
           if-no-files-found: warn

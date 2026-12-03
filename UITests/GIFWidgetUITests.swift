@@ -35,8 +35,23 @@ final class GIFWidgetUITests: XCTestCase {
         add(attachment)
     }
 
+    /// iPhone: bottom tab bar. iPad (iOS 18+): the floating tab bar is plain buttons.
     private func tab(_ name: String) {
-        app.tabBars.buttons[name].tap()
+        let barButton = app.tabBars.buttons[name].firstMatch
+        if barButton.exists {
+            barButton.tap()
+        } else {
+            app.buttons[name].firstMatch.tap()
+        }
+    }
+
+    /// Metrics as text attachments (test stdout does not reach the CI log).
+    private func metric(_ text: String) {
+        print(text)
+        let attachment = XCTAttachment(string: text)
+        attachment.name = "metric"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private func peakMemoryMB() -> Int {
@@ -45,7 +60,7 @@ final class GIFWidgetUITests: XCTestCase {
         _ = label.waitForExistence(timeout: 5)
         let text = (label.value as? String) ?? label.label
         let number = text.split(separator: " ").compactMap { Int($0) }.first ?? -1
-        print("MEMORY peak \(number) MB (\(text))")
+        metric("MEMORY peak \(number) MB (\(text))")
         return number
     }
 
@@ -74,7 +89,7 @@ final class GIFWidgetUITests: XCTestCase {
             let tiles = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix))
             XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20), "no \(tabName) tiles (catalog not loaded?)")
             let ids = (0 ..< tiles.count).map { tiles.element(boundBy: $0).identifier }
-            print("TILES \(tabName): \(ids.count)")
+            metric("TILES \(tabName): \(ids.count)")
             for id in ids {
                 let tile = app.descendants(matching: .any)[id].firstMatch
                 var tries = 0
@@ -84,11 +99,11 @@ final class GIFWidgetUITests: XCTestCase {
                 let back = app.navigationBars.buttons.element(boundBy: 0)
                 let opened = back.waitForExistence(timeout: 2)
                 let elapsed = Date().timeIntervalSince(start)
-                print("OPEN \(id) in \(String(format: "%.2f", elapsed))s")
+                metric("OPEN \(id) in \(String(format: "%.2f", elapsed))s")
                 XCTAssertTrue(opened, "\(id) detail did not appear within 2 s")
                 // Still responsive: the back button works right away.
                 if opened { back.tap() }
-                _ = app.tabBars.firstMatch.waitForExistence(timeout: 2)
+                _ = app.buttons["Home"].firstMatch.waitForExistence(timeout: 2)
             }
             shot("after-opening-all-\(tabName)")
         }
@@ -109,7 +124,7 @@ final class GIFWidgetUITests: XCTestCase {
             waitForExpectations(timeout: 60)
             save.tap()
             let seconds = waitForStatus("home.status", containing: ["✓", "failed"], timeout: 120)
-            print("HOME SAVE \(index) in \(String(format: "%.1f", seconds))s: \(app.staticTexts["home.status"].firstMatch.label)")
+            metric("HOME SAVE \(index) in \(String(format: "%.1f", seconds))s: \(app.staticTexts["home.status"].firstMatch.label)")
             XCTAssertTrue(app.staticTexts["home.status"].firstMatch.label.contains("✓"))
             shot("home-save-\(index)")
             app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -129,7 +144,7 @@ final class GIFWidgetUITests: XCTestCase {
             // Includes downloading the source video on the runner's network.
             let seconds = waitForStatus("live.status", containing: ["Saved as Live Photo", "No version", "Failed", "Cancelled", "?"], timeout: 300)
             let text = app.staticTexts["live.status"].firstMatch.label
-            print("LIVE SAVE \(index) in \(String(format: "%.1f", seconds))s: \(text)")
+            metric("LIVE SAVE \(index) in \(String(format: "%.1f", seconds))s: \(text)")
             XCTAssertTrue(text.contains("Saved as Live Photo ✓"), text)
             shot("live-save-\(index)")
             app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -151,13 +166,13 @@ final class GIFWidgetUITests: XCTestCase {
         tab("About")
         let nowPlaying = app.descendants(matching: .any)["about.nowPlaying"].firstMatch
         XCTAssertTrue(nowPlaying.waitForExistence(timeout: 5))
-        print("NOWPLAYING while looping: \(nowPlaying.value as? String ?? nowPlaying.label)")
+        metric("NOWPLAYING while looping: \(nowPlaying.value as? String ?? nowPlaying.label)")
         app.buttons["loop.stop"].firstMatch.tap()
         // Leave and return to About so the label re-reads the Now Playing info.
         tab("Widgets"); tab("About")
         let after = app.descendants(matching: .any)["about.nowPlaying"].firstMatch
         let text = (after.value as? String) ?? after.label
-        print("NOWPLAYING after stop: \(text)")
+        metric("NOWPLAYING after stop: \(text)")
         XCTAssertTrue(text.contains("none"), "Now Playing still set after Stop: \(text)")
         XCTAssertFalse(app.buttons["loop.stop"].exists)
         shot("loop-stopped")
@@ -201,7 +216,7 @@ final class GIFWidgetUITests: XCTestCase {
         save.tap()
         let seconds = waitForStatus("animate.status", containing: ["✓", "failed"], timeout: 120)
         let text = app.staticTexts["animate.status"].firstMatch.label
-        print("ANIMATE in \(String(format: "%.1f", seconds))s: \(text)")
+        metric("ANIMATE in \(String(format: "%.1f", seconds))s: \(text)")
         XCTAssertTrue(text.contains("✓"), text)
         shot("animate-saved")
         XCTAssertLessThan(peakMemoryMB(), 1200)

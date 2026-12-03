@@ -7,6 +7,17 @@
 import XCTest
 @testable import GIFWidget
 
+extension XCTestCase {
+    /// Metrics as text attachments (test stdout does not reach the CI log).
+    func metric(_ text: String) {
+        print(text)
+        let attachment = XCTAttachment(string: text)
+        attachment.name = "metric"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
+
 final class FramePipelineTests: XCTestCase {
     /// Widget pixel sizes like an iPhone and the larger unfolded iPhone Duo (3x).
     private let widgetSizes: [(String, CGSize)] = [
@@ -39,7 +50,7 @@ final class FramePipelineTests: XCTestCase {
                         let rate = Double(gif.frames.count) / max(gif.totalDuration, 0.01)
                         XCTAssertGreaterThanOrEqual(rate, min(fps, Double(plan.count) / gif.totalDuration) * 0.9, label)
                     }
-                    print("PIPELINE \(label): \(gif.frames.count) frames \(Int(gif.pixelSize.width))x\(Int(gif.pixelSize.height)), \(gif.bitmapBytes / 1024) KB")
+                    metric("PIPELINE \(label): \(gif.frames.count) frames \(Int(gif.pixelSize.width))x\(Int(gif.pixelSize.height)), \(gif.bitmapBytes / 1024) KB")
                 }
             }
         }
@@ -57,7 +68,7 @@ final class FramePipelineTests: XCTestCase {
                 + Int(result.base.size.width * result.base.size.height * 4)
             XCTAssertLessThan(bytes, widgetLimit, effect.rawValue)
             XCTAssertGreaterThanOrEqual(result.frames.count, 24, effect.rawValue)
-            print("EFFECT \(effect.rawValue): \(result.frames.count) frames, \(bytes / 1024) KB, \(String(format: "%.1f", Date().timeIntervalSince(start)))s")
+            metric("EFFECT \(effect.rawValue): \(result.frames.count) frames, \(bytes / 1024) KB, \(String(format: "%.1f", Date().timeIntervalSince(start)))s")
         }
     }
 
@@ -113,7 +124,7 @@ final class UpscalerTests: XCTestCase {
         let (output, method) = Upscaler.resize(image, to: CGSize(width: 600, height: 800), enhance: true)
         XCTAssertEqual(output.size.width, 600)
         XCTAssertEqual(output.size.height, 800)
-        print("UPSCALER method=\(method.rawValue) bundled=\(Upscaler.isBundled) in \(String(format: "%.2f", Date().timeIntervalSince(start)))s")
+        metric("UPSCALER method=\(method.rawValue) bundled=\(Upscaler.isBundled) in \(String(format: "%.2f", Date().timeIntervalSince(start)))s")
         if Upscaler.isBundled { XCTAssertEqual(method, .ai) }
     }
 }
