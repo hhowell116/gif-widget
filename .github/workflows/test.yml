@@ -55,8 +55,24 @@ jobs:
       - name: Pick and boot simulators (iPhone + iPad for wide layouts)
         run: |
           set -euo pipefail
-          # Only devices this Xcode can run (newer runtimes on some images are not usable).
-          xcodebuild -showdestinations -project GIFWidget.xcodeproj -scheme GIFWidget > destinations.txt 2>&1 || true
+          # Simulator runtimes differ between runner machines: use the first installed
+          # Xcode 26.x that lists iOS simulators; otherwise download the runtime.
+          found=""
+          for xc in /Applications/Xcode_26.6.app /Applications/Xcode_26.5.app /Applications/Xcode_26.4.1.app /Applications/Xcode_26.3.app; do
+            [ -d "$xc" ] || continue
+            DEVELOPER_DIR="$xc/Contents/Developer" xcodebuild -showdestinations -project GIFWidget.xcodeproj -scheme GIFWidget > destinations.txt 2>&1 || true
+            if grep -q "platform:iOS Simulator, arch" destinations.txt || grep -qE "platform:iOS Simulator, id:[0-9A-F]{8}-" destinations.txt; then
+              found="$xc"; break
+            fi
+          done
+          if [ -z "$found" ]; then
+            found=/Applications/Xcode_26.6.app
+            DEVELOPER_DIR="$found/Contents/Developer" xcodebuild -downloadPlatform iOS
+            DEVELOPER_DIR="$found/Contents/Developer" xcodebuild -showdestinations -project GIFWidget.xcodeproj -scheme GIFWidget > destinations.txt 2>&1 || true
+          fi
+          echo "Using $found"
+          echo "DEVELOPER_DIR=$found/Contents/Developer" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR="$found/Contents/Developer"
           python3 tools/pick_simulators.py destinations.txt >> "$GITHUB_ENV"
           # $GITHUB_ENV only applies to later steps; read the ids here too.
           IPHONE=$(grep "^IPHONE=" "$GITHUB_ENV" | tail -1 | cut -d= -f2)
