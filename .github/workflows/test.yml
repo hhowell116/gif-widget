@@ -69,7 +69,10 @@ jobs:
           print(f"IPHONE={phone[0]}\nIPHONE_NAME={phone[1]} ({phone[2]})")
           print(f"IPAD={pad[0]}\nIPAD_NAME={pad[1]} ({pad[2]})")
           PY
-          cat "$GITHUB_ENV"
+          # $GITHUB_ENV only applies to later steps; read the ids here too.
+          IPHONE=$(grep "^IPHONE=" "$GITHUB_ENV" | tail -1 | cut -d= -f2)
+          IPAD=$(grep "^IPAD=" "$GITHUB_ENV" | tail -1 | cut -d= -f2)
+          echo "iPhone $IPHONE, iPad $IPAD"
           for id in "$IPHONE" "$IPAD"; do
             xcrun simctl boot "$id" || true
             xcrun simctl bootstatus "$id" -b
