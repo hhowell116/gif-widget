@@ -30,6 +30,7 @@ enum LivePhotoMaker {
         /// Movie and still size in pixels.
         let size: CGSize
         let stillSeconds: Double
+        let fps: Int32
     }
 
     enum MakeError: LocalizedError {
@@ -50,7 +51,7 @@ enum LivePhotoMaker {
         }
     }
 
-    static let frameRate: Int32 = 30
+    // Frame rate is chosen per movie (30 or 60); see make(from:seconds:format:speed:fps:).
     /// The Lock Screen rejects a cover frame earlier than about 0.33 s.
     static let minimumCoverTime = 0.5
 
@@ -109,31 +110,44 @@ enum LivePhotoMaker {
         return outputSize(source: CGSize(width: width, height: height), aspect: format.aspect, maxLongSide: format.maxLongSide)
     }
 
-    static func make(from source: URL, seconds: Double, format: Format) async throws -> Pair {
+    /// `speed`: the Lock Screen plays wallpaper Live Photos slowed down (iOS 17+), so the
+    /// source is sped up to compensate. The movie is 60 fps when the source supplies
+    /// enough frames at that speed (e.g. 30 fps x 2), else 30 fps. `fps` overrides.
+    static func make(
+        from source: URL, seconds: Double, format: Format, speed: Double = 1, fps forcedFPS: Int32? = nil
+    ) async throws -> Pair {
         let aspect = format.aspect
         let asset = AVURLAsset(url: source)
         guard let sourceTrack = try await asset.loadTracks(withMediaType: .video).first else { throw MakeError.noVideoTrack }
         let naturalSize = try await sourceTrack.load(.naturalSize)
         let preferredTransform = try await sourceTrack.load(.preferredTransform)
         let sourceRange = try await sourceTrack.load(.timeRange)
+        let sourceFPS = Double(try await sourceTrack.load(.nominalFrameRate))
 
-        let length = min(seconds, sourceRange.duration.seconds)
+        // `seconds` of output take `seconds x speed` of source (less if the source is short).
+        let sourceSpan = min(seconds * speed, sourceRange.duration.seconds)
+        let length = sourceSpan / speed
         guard length >= 1 else { throw MakeError.tooShort }
+        let sourceDuration = CMTime(seconds: sourceSpan, preferredTimescale: 600)
         let clipDuration = CMTime(seconds: length, preferredTimescale: 600)
+        let fps: Int32 = forcedFPS ?? ((sourceFPS > 0 ? sourceFPS : 30) * speed >= 50 ? 60 : 30)
 
-        // Composition of the first `length` seconds, centre-cropped to the output size.
+        // Composition of the first `sourceSpan` seconds, sped up, centre-cropped to the output size.
         let composition = AVMutableComposition()
         guard let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
             throw MakeError.noVideoTrack
         }
-        try track.insertTimeRange(CMTimeRange(start: sourceRange.start, duration: clipDuration), of: sourceTrack, at: .zero)
+        try track.insertTimeRange(CMTimeRange(start: sourceRange.start, duration: sourceDuration), of: sourceTrack, at: .zero)
+        if speed != 1 {
+            composition.scaleTimeRange(CMTimeRange(start: .zero, duration: sourceDuration), toDuration: clipDuration)
+        }
         let upright = CGRect(origin: .zero, size: naturalSize).applying(preferredTransform)
         let renderSize = outputSize(
             source: CGSize(width: abs(upright.width), height: abs(upright.height)), aspect: aspect, maxLongSide: format.maxLongSide
         )
         let videoComposition = makeVideoComposition(
             track: track, naturalSize: naturalSize, preferredTransform: preferredTransform,
-            renderSize: renderSize, duration: clipDuration
+            renderSize: renderSize, duration: clipDuration, fps: fps
         )
 
         let id = UUID().uuidString
@@ -151,13 +165,14 @@ enum LivePhotoMaker {
         let photoURL = try await writeStill(
             composition: composition, videoComposition: videoComposition, at: stillTime, id: id, in: dir
         )
-        return Pair(photo: photoURL, video: videoURL, size: renderSize, stillSeconds: stillTime.seconds)
+        return Pair(photo: photoURL, video: videoURL, size: renderSize, stillSeconds: stillTime.seconds, fps: fps)
     }
 
     // MARK: Cover frame
 
-    /// The sharpest frame between 0.5 s and the end (variance of the Laplacian on a
-    /// small greyscale copy), snapped to a frame and expressed in the 600 timescale.
+    /// The sharpest frame in the middle of the clip (40-70 %, never before 0.5 s; the Lock
+    /// Screen plays up to this frame and settles on it), by variance of the Laplacian on a
+    /// small greyscale copy, snapped to a frame and expressed in the 600 timescale.
     private static func sharpestFrameTime(
         composition: AVAsset,
         videoComposition: AVVideoComposition,
@@ -169,9 +184,10 @@ enum LivePhotoMaker {
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
 
+        let frameRate = videoComposition.frameDuration.timescale
         let fps = Double(frameRate)
-        let firstFrame = Int((minimumCoverTime * fps).rounded(.up))
-        let lastFrame = max(firstFrame, Int(duration.seconds * fps) - 2)
+        let firstFrame = Int((max(minimumCoverTime, duration.seconds * 0.4) * fps).rounded(.up))
+        let lastFrame = max(firstFrame, min(Int(duration.seconds * fps) - 2, Int(duration.seconds * 0.7 * fps)))
         let step = max(1, (lastFrame - firstFrame) / 10)
         var best = (frame: max(firstFrame, Int(duration.seconds * fps / 2)), score: -1.0)
         for frame in stride(from: firstFrame, through: lastFrame, by: step) {
@@ -216,7 +232,8 @@ enum LivePhotoMaker {
         naturalSize: CGSize,
         preferredTransform: CGAffineTransform,
         renderSize: CGSize,
-        duration: CMTime
+        duration: CMTime,
+        fps: Int32
     ) -> AVMutableVideoComposition {
         // Upright source rect, then scale to fill the render size and centre it.
         let upright = CGRect(origin: .zero, size: naturalSize).applying(preferredTransform)
@@ -239,7 +256,7 @@ enum LivePhotoMaker {
 
         let composition = AVMutableVideoComposition()
         composition.renderSize = renderSize
-        composition.frameDuration = CMTime(value: 1, timescale: frameRate)
+        composition.frameDuration = CMTime(value: 1, timescale: fps)
         composition.instructions = [instruction]
         composition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
         composition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
@@ -257,6 +274,8 @@ enum LivePhotoMaker {
         id: String,
         to url: URL
     ) async throws {
+        // 30 or 60, as chosen for this movie
+        let frameRate = videoComposition.frameDuration.timescale
         let reader = try AVAssetReader(asset: composition)
         let output = AVAssetReaderVideoCompositionOutput(
             videoTracks: [track],
@@ -297,10 +316,10 @@ enum LivePhotoMaker {
             ],
             AVVideoCompressionPropertiesKey: [
                 // About 0.15 bits per pixel per frame: ~12 Mbit/s at 1920x1350, ~22 at 2670x1878
-                AVVideoAverageBitRateKey: max(8_000_000, Int(renderSize.width * renderSize.height * Double(frameRate) * 0.15)),
+                AVVideoAverageBitRateKey: min(50_000_000, max(12_000_000, Int(renderSize.width * renderSize.height * Double(frameRate) * 0.15))),
                 AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main_AutoLevel as String,
                 AVVideoExpectedSourceFrameRateKey: frameRate,
-                AVVideoMaxKeyFrameIntervalKey: frameRate,
+                AVVideoMaxKeyFrameIntervalKey: frameRate / 2, // a key frame every 0.5 s
                 AVVideoAllowFrameReorderingKey: false,
             ],
         ])

@@ -279,6 +279,12 @@ struct LiveWallpaperDetail: View {
     @State private var status: String?
     @State private var busy = false
     @State private var format: LivePhotoMaker.Format = .sharpDuo
+    /// The Lock Screen plays wallpaper Live Photos slowed down (iOS 17+); 2x compensates.
+    @State private var speed: Double = 2
+
+    private func speedLabel(_ value: Double) -> String {
+        value == 1 ? "1x" : value == 1.5 ? "1.5x" : "2x"
+    }
 
     /// Every downloadable version of this wallpaper (portrait and/or wide).
     private var sources: [Catalog.VideoSource] {
@@ -333,6 +339,17 @@ struct LiveWallpaperDetail: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(busy || sources.isEmpty)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Picker("Lock Screen speed", selection: $speed) {
+                        Text("1x").tag(1.0)
+                        Text("1.5x").tag(1.5)
+                        Text("2x").tag(2.0)
+                    }
+                    .pickerStyle(.segmented)
+                    Text("The Lock Screen plays Live Photos in slow motion; 2x makes it look like normal speed. 60 fps when the video allows.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
 
                 if format == .sharpDuo {
                     Text("If Motion isn't available for this one, try Balanced.")
@@ -413,13 +430,23 @@ struct LiveWallpaperDetail: View {
             status = "Downloading video..."
             let file = try await Caches.download(source.videoURL, into: "live-downloads", fallbackExtension: "mp4", timeout: 300)
             status = "Making Live Photo..."
-            let pair = try await LivePhotoMaker.make(from: file, seconds: 3, format: format)
+            var pair = try await LivePhotoMaker.make(from: file, seconds: 3, format: format, speed: speed)
+            var paired = await PhotoSaver.preflightLivePhoto(photo: pair.photo, video: pair.video, size: pair.size)
+            var id = try await PhotoSaver.saveLivePhoto(photo: pair.photo, video: pair.video)
+            var check = await PhotoSaver.verifyLivePhoto(localIdentifier: id)
+            var note = ""
+            if check.hasPrefix("✗"), pair.fps == 60 {
+                // Photos did not take the 60 fps version as Live: try again at 30 fps.
+                status = "60 fps not accepted, retrying at 30 fps..."
+                pair = try await LivePhotoMaker.make(from: file, seconds: 3, format: format, speed: speed, fps: 30)
+                paired = await PhotoSaver.preflightLivePhoto(photo: pair.photo, video: pair.video, size: pair.size)
+                id = try await PhotoSaver.saveLivePhoto(photo: pair.photo, video: pair.video)
+                check = await PhotoSaver.verifyLivePhoto(localIdentifier: id)
+                note = "\n(60 fps copy was not Live; you can delete it in Photos.)"
+            }
             let size = "\(Int(pair.size.width))x\(Int(pair.size.height))"
-            let paired = await PhotoSaver.preflightLivePhoto(photo: pair.photo, video: pair.video, size: pair.size)
-            let id = try await PhotoSaver.saveLivePhoto(photo: pair.photo, video: pair.video)
-            let check = await PhotoSaver.verifyLivePhoto(localIdentifier: id)
-            status = "\(check)\n\(format.label): made \(size), cover at \(String(format: "%.2f", pair.stillSeconds)) s, "
-                + "pair check \(paired ? "✓" : "✗")"
+            status = "\(check)\n\(format.label): \(size) at \(pair.fps) fps, \(speedLabel(speed)) speed, "
+                + "cover at \(String(format: "%.2f", pair.stillSeconds)) s, pair check \(paired ? "✓" : "✗")" + note
         } catch {
             status = "Failed: \(error.localizedDescription)"
         }
