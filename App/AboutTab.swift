@@ -38,6 +38,13 @@ struct AboutTab: View {
                     LabeledContent("Version", value: version)
                     LabeledContent("iOS", value: UIDevice.current.systemVersion)
                     Text(SharedContainer.statusLine).font(.caption)
+                }
+
+                Section("Diagnostics") {
+                    LabeledContent("Last Live Photo export", value: Breadcrumbs.lastExport)
+                    LabeledContent("AI upscaler", value: Upscaler.isBundled ? "bundled" : "not in this build (Lanczos)")
+                    Text(Breadcrumbs.tail()).font(.caption2.monospaced()).textSelection(.enabled)
+                    ShareLink(item: Breadcrumbs.url) { Label("Share app log", systemImage: "doc.text") }
                     Text(PhotoBridge.statusLine).font(.caption)
                 }
 

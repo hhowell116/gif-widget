@@ -29,10 +29,18 @@ enum Upscaler {
         guard let url = Bundle.main.url(forResource: "AnimeSR", withExtension: "mlmodelc") else { return nil }
         let config = MLModelConfiguration()
         config.computeUnits = .all
-        return try? MLModel(contentsOf: url, configuration: config)
+        do {
+            return try MLModel(contentsOf: url, configuration: config)
+        } catch {
+            Breadcrumbs.log("AI upscaler failed to load: \(error.localizedDescription)")
+            return nil
+        }
     }()
 
     static var isAvailable: Bool { model != nil }
+
+    /// Cheap check for UI (does not load the model).
+    static var isBundled: Bool { Bundle.main.url(forResource: "AnimeSR", withExtension: "mlmodelc") != nil }
 
     /// Resizes `image` to exactly `size`. Downscales natively; upscales with the model
     /// when `enhance` is on and it is needed (> 1.05x), else Lanczos.
@@ -52,7 +60,7 @@ enum Upscaler {
         let scale = max(target.width / source.width, target.height / source.height)
         if scale <= 1.05 { return "100% native" }
         let factor = String(format: "%.2fx", scale)
-        return enhance && isAvailable ? "upscaled \(factor), AI enhanced" : "upscaled \(factor)"
+        return enhance && isBundled ?"upscaled \(factor), AI enhanced" : "upscaled \(factor)"
     }
 
     // MARK: Model

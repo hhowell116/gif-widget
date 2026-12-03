@@ -263,6 +263,10 @@ enum Subject {
 struct WallpaperDetail: View {
     let item: Catalog.Wallpaper
     @State private var image: UIImage?
+    @State private var originalFile: URL?
+    @State private var originalSize: CGSize = .zero
+    /// Focal point and previews are only worked out once Advanced is opened.
+    @State private var advancedReady = false
     @State private var preview: UIImage?
     @State private var focal = CGPoint(x: 0.5, y: 0.5)
     @State private var mode: DuoSaveMode = .outer
@@ -298,6 +302,7 @@ struct WallpaperDetail: View {
 
                 DisclosureGroup("Advanced: crop for one screen") {
                 VStack(spacing: 16) {
+                Color.clear.frame(height: 0).task { await prepareAdvanced() }
                 focalPicker
 
                 WideLayoutReader { wide in
@@ -350,7 +355,7 @@ struct WallpaperDetail: View {
                 Toggle(isOn: $enhance) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Enhance (AI upscale)")
-                        Text(Upscaler.isAvailable
+                        Text(Upscaler.isBundled
                              ? "Real-ESRGAN anime model, used when the picture needs enlarging"
                              : "Model not in this build: Lanczos scaling instead")
                             .font(.caption).foregroundStyle(.secondary)
@@ -467,29 +472,61 @@ struct WallpaperDetail: View {
         }
     }
 
+    /// Off the main thread; only while Advanced is open.
     private func renderPreview() {
-        guard let image else { return }
-        let small = DuoMaster.render(size: CGSize(width: 900, height: 900 * image.size.height / image.size.width)) { ctx in
-            image.draw(in: ctx.format.bounds)
+        guard advancedReady, let image else { return }
+        let mode = mode, focal = focal, zoom = CGFloat(zoom)
+        Task {
+            preview = await Task.detached(priority: .userInitiated) { () -> UIImage in
+                let small = DuoMaster.render(size: CGSize(width: 900, height: 900 * image.size.height / image.size.width)) { ctx in
+                    image.draw(in: ctx.format.bounds)
+                }
+                let side: CGFloat = 900
+                if mode == .fit { return DuoMaster.square(small, side: side) }
+                let size = CGSize(width: side, height: side / mode.aspect)
+                let region = DuoMaster.zoomRect(source: small.size, aspect: mode.aspect, focal: focal, zoom: zoom)
+                return DuoMaster.zoomed(small, region: region, size: size)
+            }.value
         }
-        let side: CGFloat = 900
-        let size = CGSize(width: side, height: side / mode.aspect)
-        if mode == .fit {
-            preview = DuoMaster.square(small, side: side)
-        } else {
-            let region = DuoMaster.zoomRect(source: small.size, aspect: mode.aspect, focal: focal, zoom: CGFloat(zoom))
-            preview = DuoMaster.zoomed(small, region: region, size: size)
+    }
+
+    /// First time Advanced opens: find the subject (Vision) in the background, then previews.
+    private func prepareAdvanced() async {
+        guard !advancedReady, let image else { return }
+        if DuoSaveMode.saved(for: item.id) == nil,
+           let subject = await Task.detached(priority: .userInitiated, operation: { Subject.center(of: image) }).value {
+            focal = subject
         }
+        advancedReady = true
+        renderPreview()
     }
 
     private func load() async {
         guard image == nil else { return }
         do {
             let file = try await Caches.download(item.imageURL, into: "wallpapers", fallbackExtension: "jpg")
-            guard let loaded = UIImage(contentsOfFile: file.path) else {
+            // A working copy of at most 3072 px: some catalog art is 6828x10220 (~280 MB
+            // decoded), which crashed the app when shown full size. Save to Photos reads
+            // the original file itself.
+            Breadcrumbs.log("wallpaper \(item.id): decode working copy")
+            let decoded = await Task.detached(priority: .userInitiated) { () -> (UIImage, CGSize)? in
+                guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+                      let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                      let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int,
+                      let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                          kCGImageSourceCreateThumbnailFromImageAlways: true,
+                          kCGImageSourceCreateThumbnailWithTransform: true,
+                          kCGImageSourceThumbnailMaxPixelSize: 3072,
+                      ] as CFDictionary)
+                else { return nil }
+                return (UIImage(cgImage: cg), CGSize(width: w, height: h))
+            }.value
+            guard let (loaded, size) = decoded else {
                 status = "Downloaded file is not an image."
                 return
             }
+            originalFile = file
+            originalSize = size
             image = loaded
             if let saved = DuoSaveMode.saved(for: item.id) {
                 mode = saved.mode
@@ -497,11 +534,7 @@ struct WallpaperDetail: View {
                 focal = saved.focal
             } else {
                 mode = .defaultMode(isWide: item.isDuo || loaded.size.width > loaded.size.height * 1.2)
-                if let subject = await Task.detached(priority: .userInitiated, operation: { Subject.center(of: loaded) }).value {
-                    focal = subject
-                }
             }
-            renderPreview()
         } catch {
             status = "Download failed: \(error.localizedDescription)"
         }
@@ -511,23 +544,27 @@ struct WallpaperDetail: View {
     /// file is saved as is (no re-encoding). Smaller: AI-enlarged to a 2670 short side
     /// and saved as HEIC 0.95.
     private func saveFull() async {
-        guard let image else { return }
+        guard let file = originalFile, originalSize.width > 0 else { return }
         busy = true
         defer { busy = false }
-        let shortSide = min(image.size.width, image.size.height)
-        let need = DuoScreen.squareSide / shortSide
+        let original = originalSize
+        let need = DuoScreen.squareSide / min(original.width, original.height)
         do {
             if need <= 1.02 {
-                let file = try await Caches.download(item.imageURL, into: "wallpapers", fallbackExtension: "jpg")
                 try await PhotoSaver.saveImageFile(file)
-                status = "Saved the original \(Int(image.size.width))x\(Int(image.size.height)) to Photos ✓"
+                status = "Saved the original \(Int(original.width))x\(Int(original.height)) to Photos ✓"
                 return
             }
             status = "Enlarging \(String(format: "%.2fx", need))..."
-            let target = CGSize(width: (image.size.width * need).rounded(), height: (image.size.height * need).rounded())
-            let (output, method) = await Task.detached(priority: .userInitiated) {
-                Upscaler.resize(image, to: target, enhance: true)
+            Breadcrumbs.log("save full \(item.id): upscale \(Int(original.width))x\(Int(original.height)) x\(String(format: "%.2f", need))")
+            let target = CGSize(width: (original.width * need).rounded(), height: (original.height * need).rounded())
+            let start = Date()
+            let (output, method) = await Task.detached(priority: .userInitiated) { () -> (UIImage, Upscaler.Method) in
+                // Small art only gets here (short side < 2670), so the full decode is modest.
+                guard let full = UIImage(contentsOfFile: file.path) else { return (UIImage(), .none) }
+                return Upscaler.resize(full, to: target, enhance: true)
             }.value
+            Breadcrumbs.log("save full \(item.id): \(method.rawValue) in \(Int(Date().timeIntervalSince(start)))s")
             let size = try await PhotoSaver.saveImage(output)
             status = "Saved \(Int(size.width))x\(Int(size.height)) (\(method.rawValue)) to Photos ✓"
         } catch {
@@ -598,6 +635,8 @@ struct LiveWallpaperDetail: View {
     /// clip is sped up 1.5x); "0.5x" plays it slower. No other speeds.
     static let normalSpeed = 1.5
     @State private var slow = false
+    @State private var saveTask: Task<Void, Never>?
+    @State private var exportURL: URL?
     private var speed: Double { slow ? 0.5 : Self.normalSpeed }
     /// AI-upscale the key photo (what the Lock Screen shows at rest) when the video is small.
     @State private var enhanceStill = true
@@ -640,13 +679,33 @@ struct LiveWallpaperDetail: View {
                 .pickerStyle(.segmented)
 
                 Button {
-                    Task { await autoSave() }
+                    saveTask = Task { await autoSave() }
                 } label: {
                     Label("Save Live Photo", systemImage: "livephoto").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .disabled(busy || sources.isEmpty)
+                if busy {
+                    HStack {
+                        ProgressView()
+                        Button("Cancel", role: .cancel) { saveTask?.cancel() }
+                    }
+                }
+
+                Button {
+                    saveTask = Task { await exportForWorkTweaks() }
+                } label: {
+                    Label("Export for WorkTweaks (looping video)", systemImage: "arrow.triangle.2.circlepath")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .disabled(busy || sources.isEmpty)
+                Text("A seamless loop up to 12 s (MP4, sized for the Duo) for WorkTweaks, which plays it continuously without a player. Saved to Photos; Share to put it in Files.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let exportURL {
+                    ShareLink(item: exportURL) { Label("Share / Save to Files", systemImage: "square.and.arrow.up") }
+                }
                 Text("Picks the sharpest version that works: it saves, checks Photos made it a Live Photo, and steps down (size, frame rate) if not, removing the failed tries.")
                     .font(.caption).foregroundStyle(.secondary)
 
@@ -771,31 +830,78 @@ struct LiveWallpaperDetail: View {
         var failed: [String] = []
         var lastCheck = ""
         for (index, attempt) in attempts.enumerated() {
+            if Task.isCancelled { break }
             guard let source = bestSource(for: attempt.0)?.source else { continue }
             do {
-                status = "Try \(index + 1): downloading..."
+                // Downloaded once and cached; later tries reuse the file.
+                status = "Try \(index + 1) of \(attempts.count): downloading..."
+                var started = Date()
+                Breadcrumbs.log("live \(item.id): try \(index + 1) download \(source.videoURL.lastPathComponent)")
                 let file = try await Caches.download(source.videoURL, into: "live-downloads", fallbackExtension: "mp4", timeout: 300)
-                status = "Try \(index + 1): making \(attempt.0.label)..."
+                let downloadTime = Date().timeIntervalSince(started)
+                if Task.isCancelled { break }
+                status = "Try \(index + 1) of \(attempts.count): making \(attempt.0.label)..."
+                started = Date()
+                Breadcrumbs.log("live \(item.id): try \(index + 1) encode \(attempt.0.rawValue)")
                 let pair = try await LivePhotoMaker.make(
                     from: file, seconds: 3, format: attempt.0, speed: speed, fps: attempt.1, enhanceStill: false
                 )
+                let encodeTime = Date().timeIntervalSince(started)
+                if Task.isCancelled { break }
                 let id = try await PhotoSaver.saveLivePhoto(photo: pair.photo, video: pair.video)
                 lastCheck = await PhotoSaver.verifyLivePhoto(localIdentifier: id)
                 let size = "\(Int(pair.size.width))x\(Int(pair.size.height)) at \(pair.fps) fps"
+                let timing = String(format: "download %.0fs, encode %.0fs", downloadTime, encodeTime)
+                Breadcrumbs.lastExport = "\(item.title): \(size), \(timing), \(lastCheck)"
+                Breadcrumbs.log("live \(item.id): \(timing), \(lastCheck)")
                 if lastCheck.hasPrefix("Saved as Live Photo") || lastCheck.hasPrefix("?") {
                     // "?" = can't read back (no read access): keep the first one.
                     if !failed.isEmpty { try? await PhotoBridge.delete(localIdentifiers: failed) }
-                    status = "\(lastCheck)\n\(size), \(speedLabel(speed)) speed."
+                    status = "\(lastCheck)\n\(size), \(speedLabel(speed)) speed (\(timing))."
                         + "\nSettings > Wallpaper > Add New Wallpaper > Photos, pick it, Live Photo (Motion) on."
                     return
                 }
                 if let id { failed.append(id) }
             } catch {
                 lastCheck = error.localizedDescription
+                Breadcrumbs.log("live \(item.id): error \(lastCheck)")
             }
         }
         if !failed.isEmpty { try? await PhotoBridge.delete(localIdentifiers: failed) }
-        status = "No version was accepted as a Live Photo (\(lastCheck)). Try Advanced, or Save video only for intoLive."
+        status = Task.isCancelled
+            ? "Cancelled."
+            : "No version was accepted as a Live Photo (\(lastCheck)). Try Advanced, or Save video only for intoLive."
+    }
+
+    /// WorkTweaks plays a video as a continuous wallpaper without a Now Playing player.
+    /// Wide art makes an unfolded-landscape loop, portrait art a folded-screen loop; as large
+    /// as the source allows up to the Duo's 2670 px, never upscaled, H.264 MP4.
+    private func exportForWorkTweaks() async {
+        busy = true
+        defer { busy = false }
+        let wide = item.wide ?? (item.isDuo ? sources.first : nil)
+        guard let source = wide ?? sources.first else { return }
+        let aspect = wide != nil ? DuoScreen.innerAspect : DuoScreen.outerAspect
+        do {
+            status = "Downloading video..."
+            Breadcrumbs.log("worktweaks \(item.id): download")
+            let file = try await Caches.download(source.videoURL, into: "live-downloads", fallbackExtension: "mp4", timeout: 300)
+            if Task.isCancelled { status = "Cancelled."; return }
+            status = "Making a seamless loop..."
+            let started = Date()
+            let loop = try await LoopMaker.make(
+                from: file, size: LoopMaker.standard, seconds: 12, fade: 1.0,
+                aspect: aspect, maxLongSide: DuoScreen.squareSide
+            )
+            try await PhotoSaver.saveVideo(loop.video)
+            exportURL = loop.video
+            let summary = "\(Int(loop.size.width))x\(Int(loop.size.height)), \(String(format: "%.1f", loop.seconds)) s loop"
+            Breadcrumbs.log("worktweaks \(item.id): \(summary) in \(Int(Date().timeIntervalSince(started)))s")
+            status = "Saved a \(summary) to Photos ✓ Open it in WorkTweaks."
+        } catch {
+            status = "Export failed: \(error.localizedDescription)"
+            Breadcrumbs.log("worktweaks \(item.id): error \(error.localizedDescription)")
+        }
     }
 
     private func make(format: LivePhotoMaker.Format) async {

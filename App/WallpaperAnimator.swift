@@ -144,7 +144,8 @@ struct AnimateForWidgetView: View {
             // Small region of the wallpaper: AI-upscale it to the widget's pixels first.
             let target = size.pixels
             if save, crop.size.width < target.width * 0.95 {
-                crop = Upscaler.resize(crop, to: CGSize(width: target.width.rounded(), height: (target.width / crop.size.width * crop.size.height).rounded()), enhance: true).0
+                // Plain scaling here: AI upscaling is only used for Home wallpaper saves.
+                crop = Upscaler.resize(crop, to: CGSize(width: target.width.rounded(), height: (target.width / crop.size.width * crop.size.height).rounded()), enhance: false).0
             }
             return EffectRenderer.render(crop: crop, effect: effect, widget: size, preview: !save)
         }.value

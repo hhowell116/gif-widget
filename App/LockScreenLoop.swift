@@ -49,7 +49,12 @@ enum LoopMaker {
     /// A seamless 3:4 loop: `seconds` long, the last `fade` seconds crossfade into
     /// the start. Centre-cropped to `size`, which is lowered to 720x960 if the source
     /// is too small for it (never upscales past the source crop).
-    static func make(from source: URL, size requested: CGSize, seconds: Double = 4, fade: Double = 0.6) async throws -> Loop {
+    /// `maxLongSide`: export mode (WorkTweaks): any `aspect`, as large as the source allows
+    /// up to that long side, instead of the 3:4 Now Playing sizes.
+    static func make(
+        from source: URL, size requested: CGSize, seconds: Double = 4, fade: Double = 0.6,
+        aspect: CGFloat = 3.0 / 4.0, maxLongSide: CGFloat? = nil
+    ) async throws -> Loop {
         let asset = AVURLAsset(url: source)
         guard let sourceTrack = try await asset.loadTracks(withMediaType: .video).first else { throw LoopError.noVideoTrack }
         let naturalSize = try await sourceTrack.load(.naturalSize)
@@ -58,8 +63,13 @@ enum LoopMaker {
 
         let upright = CGRect(origin: .zero, size: naturalSize).applying(transform)
         let source = CGSize(width: abs(upright.width), height: abs(upright.height))
-        let cropWidth = min(source.width, source.height * 3 / 4)
-        let size = cropWidth >= requested.width ? requested : standard
+        let size: CGSize
+        if let maxLongSide {
+            size = LivePhotoMaker.outputSize(source: source, aspect: aspect, maxLongSide: maxLongSide)
+        } else {
+            let cropWidth = min(source.width, source.height * 3 / 4)
+            size = cropWidth >= requested.width ? requested : standard
+        }
 
         let length = min(seconds, range.duration.seconds - fade)
         guard length >= 2 else { throw LoopError.tooShort }
@@ -195,8 +205,16 @@ final class LockScreenLooper: ObservableObject {
             MPMediaItemPropertyPlaybackDuration: player.duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: 0.0,
             MPNowPlayingInfoPropertyPlaybackRate: 1.0,
-            MPMediaItemPropertyArtwork: MPMediaItemArtwork(boundsSize: loop.preview.size) { _ in loop.preview },
+            MPMediaItemPropertyArtwork: MPMediaItemArtwork(boundsSize: loop.preview.size) { size in
+                Self.resized(loop.preview, toFit: size)
+            },
         ]
+        // Publish the plain Now Playing card first (with its still artwork), then add the
+        // animated artwork once the audio is running; setting both at once could leave
+        // the card without artwork to tap.
+        let center = MPNowPlayingInfoCenter.default()
+        center.nowPlayingInfo = info
+        center.playbackState = .playing
         var published: [String] = []
         if #available(iOS 26.0, *) {
             let keys = Set(MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys)
@@ -206,7 +224,13 @@ final class LockScreenLooper: ObservableObject {
                 published.append("3x4")
             }
         }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        if !published.isEmpty {
+            let full = info
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                guard self?.player?.isPlaying == true else { return }
+                MPNowPlayingInfoCenter.default().nowPlayingInfo = full
+            }
+        }
         registerRemoteCommands()
         self.title = title
         lastResult = published.isEmpty
@@ -217,8 +241,13 @@ final class LockScreenLooper: ObservableObject {
     func stop() {
         player?.stop()
         player = nil
+        // Fully end the session so the player leaves the Lock Screen.
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
         let center = MPRemoteCommandCenter.shared()
+        for command in [center.playCommand, center.pauseCommand, center.togglePlayPauseCommand, center.stopCommand] {
+            command.isEnabled = false
+        }
         for target in commandTargets {
             center.playCommand.removeTarget(target)
             center.pauseCommand.removeTarget(target)
@@ -236,9 +265,17 @@ final class LockScreenLooper: ObservableObject {
         let video = loop.video
         return MPMediaItemAnimatedArtwork(
             artworkID: id,
-            previewImageRequestHandler: { _, completion in completion(preview) },
+            previewImageRequestHandler: { size, completion in completion(resized(preview, toFit: size)) },
             videoAssetFileURLRequestHandler: { _, completion in completion(video) }
         )
+    }
+
+    /// The preview scaled to the size iOS asks for (keeping 3:4); the original if no size.
+    nonisolated static func resized(_ image: UIImage, toFit size: CGSize) -> UIImage {
+        guard size.width > 1, size.height > 1, size.width < image.size.width || size.height < image.size.height else { return image }
+        let scale = min(size.width / image.size.width, size.height / image.size.height)
+        let target = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
+        return DuoMaster.render(size: target) { _ in image.draw(in: CGRect(origin: .zero, size: target)) }
     }
 
     private func registerRemoteCommands() {
