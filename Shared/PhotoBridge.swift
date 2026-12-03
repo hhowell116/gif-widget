@@ -95,7 +95,7 @@ enum PhotoBridge {
             guard let placeholder = request.placeholderForCreatedAsset else { return }
             let albumRequest = existing.flatMap { PHAssetCollectionChangeRequest(for: $0) }
                 ?? PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: albumName)
-            albumRequest?.addAssets([placeholder] as NSArray)
+            albumRequest.addAssets([placeholder] as NSArray)
         }
     }
 
