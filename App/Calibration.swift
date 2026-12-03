@@ -131,9 +131,14 @@ enum CalibrationDetector {
             return CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1)
         }
 
-        let rects = boxes.map(refined).sorted { abs($0.minY - $1.minY) > 20 ? $0.minY < $1.minY : $0.minX < $1.minX }
+        let rects: [CGRect] = boxes.map(refined).sorted { (a: CGRect, b: CGRect) -> Bool in
+            let sameRow: Bool = abs(a.minY - b.minY) <= 20
+            return sameRow ? a.minX < b.minX : a.minY < b.minY
+        }
         // Size class: wide ones are medium; of the square-ish ones, the big ones are large.
-        let squareAreas = rects.filter { $0.width / $0.height < 1.6 }.map { $0.width * $0.height }
+        let squareAreas: [CGFloat] = rects
+            .filter { (r: CGRect) -> Bool in r.width / r.height < 1.6 }
+            .map { (r: CGRect) -> CGFloat in r.width * r.height }
         let smallest = squareAreas.min() ?? 0
         return rects.map { rect in
             let family: WidgetSize

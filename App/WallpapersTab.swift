@@ -94,12 +94,18 @@ private struct WallpaperGrid<Tiles: View>: View {
 
             if showAnimateHome {
                 NavigationLink {
-                    AnimateHomeView()
+                    CalibrateHomeView()
                 } label: {
-                    Label("Animate my Home Screen (from a screenshot)", systemImage: "sparkles.rectangle.stack")
+                    Label("Animate my Home Screen (exact)", systemImage: "sparkles.rectangle.stack")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                .padding(.horizontal)
+                NavigationLink {
+                    AnimateHomeView()
+                } label: {
+                    Text("Quick (approximate grid)").font(.footnote)
+                }
                 .padding(.horizontal)
             }
 
