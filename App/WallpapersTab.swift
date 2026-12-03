@@ -182,6 +182,15 @@ struct WallpaperDetail: View {
                 .buttonStyle(.bordered)
                 .disabled(image == nil || busy)
 
+                if let image {
+                    NavigationLink {
+                        AnimateForWidgetView(image: image, title: item.title)
+                    } label: {
+                        Label("Animate for widget", systemImage: "sparkles").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                }
+
                 if let status { Text(status).font(.footnote).multilineTextAlignment(.center) }
 
                 VStack(alignment: .leading, spacing: 4) {

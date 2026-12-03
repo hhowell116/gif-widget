@@ -78,12 +78,24 @@ struct ArcFramePlayer<Frame: View>: View {
 
 struct AnimatedGIFView: View {
     let gif: DecodedGIF
+    /// Full-resolution still under transparent overlay frames (wallpaper animations).
+    var base: UIImage?
 
     var body: some View {
         ZStack {
-            // Underlay: if the masks render empty on some iOS build, a still frame
-            // shows instead of a black widget (and tells us the masks are the problem).
-            frameImage(0)
+            if let base {
+                // Overlay frames are transparent: no frame-0 underlay, or it would ghost.
+                Image(uiImage: base)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+            } else {
+                // Underlay: if the masks render empty on some iOS build, a still frame
+                // shows instead of a black widget (and tells us the masks are the problem).
+                frameImage(0)
+            }
             ArcFramePlayer(durations: gif.durations) { i in
                 frameImage(i)
             }

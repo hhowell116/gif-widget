@@ -24,6 +24,7 @@ struct AboutTab: View {
                 Section("App") {
                     LabeledContent("Version", value: version)
                     LabeledContent("iOS", value: UIDevice.current.systemVersion)
+                    Text(SharedContainer.statusLine).font(.caption)
                 }
 
                 Section {

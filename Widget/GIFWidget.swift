@@ -12,6 +12,8 @@ struct GIFEntry: TimelineEntry {
     var mode: WidgetMode = .animated
     var name: String = ""
     var gif: DecodedGIF?
+    /// Still under transparent overlay frames (wallpaper animations from My GIFs).
+    var base: UIImage?
     var error: String?
     var debugLines: [String] = []
 }
@@ -45,7 +47,8 @@ struct GIFProvider: AppIntentTimelineProvider {
         let mode = configuration.mode
         var entry = GIFEntry(date: .now, mode: mode)
         let clipID = configuration.gif?.clipID
-        let item = clipID == nil ? GIFLibrary.item(id: configuration.gif?.id) : nil
+        let libraryID = configuration.gif?.libraryID
+        let item = clipID == nil && libraryID == nil ? GIFLibrary.item(id: configuration.gif?.id) : nil
         entry.name = item?.displayName ?? configuration.gif?.title ?? ""
 
         // The widget's real pixel size (points x screen scale); the iPhone Duo's
@@ -55,7 +58,27 @@ struct GIFProvider: AppIntentTimelineProvider {
 
         let start = Date()
         var clipLine: String?
-        if let clipID {
+        if let libraryID {
+            if mode != .rotationTest {
+                if let libraryItem = LibraryStore.item(id: libraryID) {
+                    do {
+                        let loaded = try LibraryLoader.load(
+                            libraryItem, widgetPixels: widgetPixels,
+                            maxFrames: mode == .still ? 1 : Self.maxFrames, memoryBudget: Self.memoryBudget
+                        )
+                        entry.gif = loaded.gif
+                        entry.base = loaded.base
+                        planLine = loaded.plan.summary + (loaded.base == nil ? "" : " + full-res base")
+                    } catch {
+                        entry.error = error.localizedDescription
+                    }
+                } else {
+                    entry.error = SharedContainer.resolved == nil
+                        ? "My GIFs unavailable: App Group not reachable"
+                        : "This item was deleted from My GIFs"
+                }
+            }
+        } else if let clipID {
             if mode != .rotationTest {
                 var catalog = CatalogClient.cached()
                 if allowNetwork, catalog?.clips.contains(where: { $0.id == clipID }) != true {
@@ -94,7 +117,7 @@ struct GIFProvider: AppIntentTimelineProvider {
             } catch {
                 entry.error = error.localizedDescription
             }
-        } else if item == nil && clipID == nil {
+        } else if item == nil && clipID == nil && libraryID == nil {
             entry.error = "no GIFs found in bundle"
         }
 
@@ -110,6 +133,7 @@ struct GIFProvider: AppIntentTimelineProvider {
                 "selected: \(configuration.gif?.id ?? "none") -> \(item?.url.lastPathComponent ?? (clipID == nil ? "nil" : "catalog clip"))",
             ]
             if let clipLine { lines.append(clipLine) }
+            lines.append(SharedContainer.statusLine)
             if let gif = entry.gif {
                 lines += [
                     "frames \(gif.frames.count)/\(gif.sourceFrameCount), failed \(gif.failedFrames)",
@@ -163,16 +187,18 @@ struct GIFWidgetView: View {
             RotationTestView()
         case .still:
             if let frame = entry.gif?.frames.first {
-                Image(uiImage: frame)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFill()
+                ZStack {
+                    if let base = entry.base {
+                        Image(uiImage: base).resizable().interpolation(.high).scaledToFill()
+                    }
+                    Image(uiImage: frame).resizable().interpolation(.high).scaledToFill()
+                }
             } else {
                 MessageView(entry: entry)
             }
         case .animated:
             if let gif = entry.gif {
-                AnimatedGIFView(gif: gif)
+                AnimatedGIFView(gif: gif, base: entry.base)
             } else {
                 MessageView(entry: entry)
             }

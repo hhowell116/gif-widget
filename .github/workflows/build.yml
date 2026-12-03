@@ -55,9 +55,17 @@ jobs:
       - name: Package IPA
         run: |
           set -euo pipefail
-          rm -rf Payload GIFWidget.ipa
+          rm -rf Payload GIFWidget.ipa GIFWidget-noappgroup.ipa
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/GIFWidget.app Payload/
+          # Fallback: fully unsigned, no App Group (what v0.5 and earlier shipped)
+          zip -qry GIFWidget-noappgroup.ipa Payload
+          # Standard: ad-hoc signed with the App Group entitlement so the re-signer
+          # (Sideloadly) sees it and provisions the group. Extension first, then app.
+          codesign --force --sign - --entitlements Signing/GIFWidgetExtension.entitlements             Payload/GIFWidget.app/PlugIns/GIFWidgetExtension.appex
+          codesign --force --sign - --entitlements Signing/GIFWidget.entitlements Payload/GIFWidget.app
+          codesign -d --entitlements - Payload/GIFWidget.app/PlugIns/GIFWidgetExtension.appex 2>&1 | grep -q "group.io.github.hhowell116.gifwidget"
+          codesign -d --entitlements - Payload/GIFWidget.app 2>&1 | grep -q "group.io.github.hhowell116.gifwidget"
           zip -qry GIFWidget.ipa Payload
 
       - name: Verify IPA layout
@@ -70,7 +78,7 @@ jobs:
           APP=Payload/GIFWidget.app
           APPEX=$APP/PlugIns/GIFWidgetExtension.appex
           plutil -p $APPEX/Info.plist
-          # Re-signers need the extension ID prefixed by the app ID, matching versions, no entitlements
+          # Re-signers need the extension ID prefixed by the app ID and matching versions
           app_id=$(plutil -extract CFBundleIdentifier raw $APP/Info.plist)
           ext_id=$(plutil -extract CFBundleIdentifier raw $APPEX/Info.plist)
           case "$ext_id" in "$app_id".*) ;; *) echo "extension ID $ext_id not under $app_id"; exit 1;; esac
@@ -83,7 +91,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: GIFWidget-ipa
-          path: GIFWidget.ipa
+          path: |
+            GIFWidget.ipa
+            GIFWidget-noappgroup.ipa
           if-no-files-found: error
 
       - name: Upload build log
@@ -100,10 +110,10 @@ jobs:
         run: |
           # Re-runs (or a manual dispatch on the tag) replace the asset instead of failing
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" GIFWidget.ipa --clobber
+            gh release upload "$GITHUB_REF_NAME" GIFWidget.ipa GIFWidget-noappgroup.ipa --clobber
             exit 0
           fi
-          gh release create "$GITHUB_REF_NAME" GIFWidget.ipa \
+          gh release create "$GITHUB_REF_NAME" GIFWidget.ipa GIFWidget-noappgroup.ipa \
             --title "GIF Widget $GITHUB_REF_NAME" \
             --notes "Unsigned IPA. Sideload with Sideloadly (see README)."
 
@@ -113,7 +123,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest-main --cleanup-tag --yes || true
-          gh release create latest-main GIFWidget.ipa \
+          gh release create latest-main GIFWidget.ipa GIFWidget-noappgroup.ipa \
             --target "$GITHUB_SHA" \
             --prerelease \
             --title "Latest main build" \

@@ -9,12 +9,14 @@ import AppIntents
 import WidgetKit
 
 /// A widget source: a bundled GIF (id = file name, unchanged from v0.1 so existing
-/// widgets keep their choice) or a catalog clip (id = "clip:<catalog id>").
+/// widgets keep their choice), a catalog clip (id = "clip:<catalog id>"), or an item
+/// from My GIFs in the App Group (id = "lib:<library id>").
 struct GIFEntity: AppEntity {
     let id: String
     var title: String
 
     static let clipPrefix = "clip:"
+    static let libraryPrefix = "lib:"
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Source"
     static var defaultQuery = GIFQuery()
@@ -23,11 +25,20 @@ struct GIFEntity: AppEntity {
         id.hasPrefix(Self.clipPrefix) ? String(id.dropFirst(Self.clipPrefix.count)) : nil
     }
 
+    var libraryID: String? {
+        id.hasPrefix(Self.libraryPrefix) ? String(id.dropFirst(Self.libraryPrefix.count)) : nil
+    }
+
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(
-            title: "\(title)",
-            subtitle: clipID == nil ? "Sample GIF (bundled)" as LocalizedStringResource : "Clip (downloads on first use)"
-        )
+        let subtitle: LocalizedStringResource
+        if libraryID != nil {
+            subtitle = "My GIFs"
+        } else if clipID != nil {
+            subtitle = "Clip (downloads on first use)"
+        } else {
+            subtitle = "Sample GIF (bundled)"
+        }
+        return DisplayRepresentation(title: "\(title)", subtitle: subtitle)
     }
 
     static func bundled(_ item: GIFItem) -> GIFEntity {
@@ -37,6 +48,10 @@ struct GIFEntity: AppEntity {
     static func clip(_ clip: Catalog.VideoItem) -> GIFEntity {
         GIFEntity(id: clipPrefix + clip.id, title: clip.title)
     }
+
+    static func library(_ item: LibraryItem) -> GIFEntity {
+        GIFEntity(id: libraryPrefix + item.id, title: item.title)
+    }
 }
 
 struct GIFQuery: EntityQuery {
@@ -44,7 +59,13 @@ struct GIFQuery: EntityQuery {
         // Resolve offline from the cached catalog; a clip that left the catalog keeps its id.
         let clips = CatalogClient.cached()?.clips ?? []
         let bundled = GIFLibrary.all
+        let library = LibraryStore.all()
         return identifiers.compactMap { id in
+            if id.hasPrefix(GIFEntity.libraryPrefix) {
+                let libraryID = String(id.dropFirst(GIFEntity.libraryPrefix.count))
+                return library.first { $0.id == libraryID }.map(GIFEntity.library)
+                    ?? GIFEntity(id: id, title: "Deleted item")
+            }
             if id.hasPrefix(GIFEntity.clipPrefix) {
                 let clipID = String(id.dropFirst(GIFEntity.clipPrefix.count))
                 return clips.first { $0.id == clipID }.map(GIFEntity.clip)
@@ -56,7 +77,9 @@ struct GIFQuery: EntityQuery {
 
     func suggestedEntities() async throws -> [GIFEntity] {
         let clips = await CatalogClient.fetch(timeout: 8)?.clips ?? []
-        return GIFLibrary.all.map(GIFEntity.bundled) + clips.map(GIFEntity.clip)
+        return LibraryStore.all().map(GIFEntity.library)
+            + GIFLibrary.all.map(GIFEntity.bundled)
+            + clips.map(GIFEntity.clip)
     }
 
     func defaultResult() async -> GIFEntity? {

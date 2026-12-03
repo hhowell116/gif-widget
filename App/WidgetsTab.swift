@@ -21,6 +21,8 @@ struct WidgetsTab: View {
                     Label("Black or frozen widget? Set Mode to Debug or Rotation test and send a screenshot.", systemImage: "ladybug")
                 }
 
+                MyGIFsSection()
+
                 Section("Sample GIFs (\(samples.count))") {
                     ForEach(samples) { item in
                         NavigationLink {
