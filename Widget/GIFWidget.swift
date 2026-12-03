@@ -21,7 +21,7 @@ struct GIFEntry: TimelineEntry {
 struct GIFProvider: AppIntentTimelineProvider {
     /// Frame and memory caps. Widget extensions are killed at roughly 30 MB,
     /// and every decoded frame is held as a bitmap while WidgetKit archives the view.
-    static let maxFrames = 48
+    static let maxFrames = 72
     /// Decoded RGBA budget for all frames together; leaves room under the ~30 MB limit.
     static let memoryBudget = 18 * 1024 * 1024
 
@@ -45,6 +45,7 @@ struct GIFProvider: AppIntentTimelineProvider {
     /// Never throws and never waits on the network for more than ~20 s in total.
     private func makeEntry(for configuration: SelectGIFIntent, in context: Context, allowNetwork: Bool) async -> GIFEntry {
         let mode = configuration.mode
+        let quality = configuration.quality
         var entry = GIFEntry(date: .now, mode: mode)
         let clipID = configuration.gif?.clipID
         let libraryID = configuration.gif?.libraryID
@@ -64,7 +65,8 @@ struct GIFProvider: AppIntentTimelineProvider {
                     do {
                         let loaded = try LibraryLoader.load(
                             libraryItem, widgetPixels: widgetPixels,
-                            maxFrames: mode == .still ? 1 : Self.maxFrames, memoryBudget: Self.memoryBudget
+                            maxFrames: mode == .still ? 1 : Self.maxFrames, memoryBudget: Self.memoryBudget,
+                            targetFPS: mode == .still ? nil : quality.targetFPS
                         )
                         entry.gif = loaded.gif
                         entry.base = loaded.base
@@ -89,7 +91,7 @@ struct GIFProvider: AppIntentTimelineProvider {
                         let result = try await withTimeout(seconds: 15) {
                             try await ClipFrames.load(
                                 clip: clip, widgetPixels: widgetPixels,
-                                memoryBudget: Self.memoryBudget, allowDownload: allowNetwork
+                                memoryBudget: Self.memoryBudget, quality: quality, allowDownload: allowNetwork
                             )
                         }
                         entry.gif = mode == .still
@@ -110,7 +112,8 @@ struct GIFProvider: AppIntentTimelineProvider {
                     url: item.url,
                     widgetPixels: widgetPixels,
                     maxFrames: mode == .still ? 1 : Self.maxFrames,
-                    memoryBudget: Self.memoryBudget
+                    memoryBudget: Self.memoryBudget,
+                    targetFPS: mode == .still ? nil : quality.targetFPS
                 )
                 entry.gif = gif
                 planLine = plan.summary
@@ -139,6 +142,10 @@ struct GIFProvider: AppIntentTimelineProvider {
                     "frames \(gif.frames.count)/\(gif.sourceFrameCount), failed \(gif.failedFrames)",
                     "frame px \(Int(gif.pixelSize.width))x\(Int(gif.pixelSize.height)), screen \(Int(FramePlan.screenScale))x",
                     "plan: \(planLine ?? "n/a")",
+                    String(
+                        format: "quality %@, %.1f fps over %.2f s", quality.rawValue,
+                        Double(gif.frames.count) / max(gif.totalDuration, 0.01), gif.totalDuration
+                    ),
                     String(format: "bitmaps %.1f MB, loop %.2fs", Double(gif.bitmapBytes) / 1_048_576, gif.totalDuration),
                 ]
             }

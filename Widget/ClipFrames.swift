@@ -12,7 +12,8 @@ import UIKit
 
 enum ClipFrames {
     static let fps = 12.0
-    static let maxFrames = 36 // 3 s at 12 fps
+    static let maxFrames = 72
+    static let loopSeconds = 3.0
 
     struct Result {
         var gif: DecodedGIF
@@ -44,9 +45,11 @@ enum ClipFrames {
         clip: Catalog.VideoItem,
         widgetPixels: CGSize,
         memoryBudget: Int,
+        quality: WidgetQuality = .balanced,
         allowDownload: Bool = true
     ) async throws -> Result {
-        let dir = Caches.directory("clips/\(clip.id)-\(Int(widgetPixels.width))x\(Int(widgetPixels.height))")
+        let fps = quality.clipFPS
+        let dir = Caches.directory("clips/\(clip.id)-\(Int(widgetPixels.width))x\(Int(widgetPixels.height))-\(quality.rawValue)")
 
         let cached = frameFiles(in: dir)
         if !cached.isEmpty {
@@ -69,11 +72,14 @@ enum ClipFrames {
         let oriented = natural.applying(transform)
         let source = CGSize(width: abs(oriented.width), height: abs(oriented.height))
         let duration = try await asset.load(.duration).seconds
-        let available = max(1, min(maxFrames, Int((duration.isFinite ? duration : 0) * fps)))
+        // Up to `loopSeconds` of the clip at a steady `fps`.
+        let seconds = min(loopSeconds, duration.isFinite ? duration : 0)
+        let available = max(1, min(maxFrames, Int(seconds * fps)))
 
         let plan = FramePlan.make(
             source: source, sourceFrames: available, widget: widgetPixels,
-            maxFrames: maxFrames, memoryBudget: memoryBudget
+            maxFrames: maxFrames, memoryBudget: memoryBudget,
+            minFrames: quality.targetFPS == nil ? FramePlan.minFrames : available
         )
 
         let generator = AVAssetImageGenerator(asset: asset)
@@ -83,8 +89,9 @@ enum ClipFrames {
         generator.requestedTimeToleranceBefore = tolerance
         generator.requestedTimeToleranceAfter = tolerance
 
-        // Spread the kept frames over the clip so playback speed stays real.
-        let interval = Double(available) / fps / Double(plan.count)
+        // Steady frame rate: if fewer frames fit (Sharp), the loop gets shorter
+        // instead of the frames being spread out (which looked choppy).
+        let interval = 1 / fps
         try? FileManager.default.removeItem(at: dir)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         for i in 0 ..< plan.count {

@@ -93,7 +93,11 @@ enum GIFDecoder {
     /// so the loop keeps its original length.
     /// Decodes for a widget of `widgetPixels`: frames sized to cover it (see `FramePlan`),
     /// trading frame count for resolution to stay within `memoryBudget`.
-    static func decode(url: URL, widgetPixels: CGSize, maxFrames: Int, memoryBudget: Int) throws -> (DecodedGIF, FramePlan.Plan) {
+    /// `targetFPS`: keep at least this frame rate (lowering resolution to fit); nil keeps
+    /// resolution first (at least `FramePlan.minFrames` frames).
+    static func decode(
+        url: URL, widgetPixels: CGSize, maxFrames: Int, memoryBudget: Int, targetFPS: Double? = nil
+    ) throws -> (DecodedGIF, FramePlan.Plan) {
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
         guard
             let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions),
@@ -101,12 +105,15 @@ enum GIFDecoder {
             let width = props[kCGImagePropertyPixelWidth] as? Int,
             let height = props[kCGImagePropertyPixelHeight] as? Int
         else { throw GIFDecodeError.cannotOpen(url.lastPathComponent) }
+        let count = CGImageSourceGetCount(source)
+        let loop = (0 ..< count).reduce(0.0) { $0 + frameDelay(source: source, index: $1) }
         let plan = FramePlan.make(
             source: CGSize(width: width, height: height),
-            sourceFrames: CGImageSourceGetCount(source),
+            sourceFrames: count,
             widget: widgetPixels,
             maxFrames: maxFrames,
-            memoryBudget: memoryBudget
+            memoryBudget: memoryBudget,
+            minFrames: FramePlan.minFrames(loopSeconds: loop, targetFPS: targetFPS)
         )
         let gif = try decode(
             url: url,
@@ -172,7 +179,7 @@ enum GIFDecoder {
     }
 
     /// Delay for one frame, matching browser behaviour: delays under 20 ms play at 100 ms.
-    private static func frameDelay(source: CGImageSource, index: Int) -> Double {
+    static func frameDelay(source: CGImageSource, index: Int) -> Double {
         guard
             let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
             let gif = props[kCGImagePropertyGIFDictionary] as? [CFString: Any]
@@ -217,7 +224,16 @@ enum FramePlan {
         return CGSize(width: size.width * screenScale, height: size.height * screenScale)
     }
 
-    static func make(source: CGSize, sourceFrames: Int, widget: CGSize, maxFrames: Int, memoryBudget: Int) -> Plan {
+    /// Frames needed to play `loopSeconds` at `targetFPS` (nil: resolution first, `minFrames`).
+    static func minFrames(loopSeconds: Double, targetFPS: Double?) -> Int {
+        guard let targetFPS, loopSeconds > 0 else { return minFrames }
+        return max(minFrames, Int((loopSeconds * targetFPS).rounded(.up)))
+    }
+
+    static func make(
+        source: CGSize, sourceFrames: Int, widget: CGSize, maxFrames: Int, memoryBudget: Int,
+        minFrames wanted: Int = FramePlan.minFrames
+    ) -> Plan {
         guard source.width > 0, source.height > 0 else { return Plan(size: source, count: 1, widget: widget) }
         var scale = min(1, max(widget.width / source.width, widget.height / source.height))
         let maxArea = maxAreaFactor * widget.width * widget.height
@@ -228,7 +244,7 @@ enum FramePlan {
         let available = max(1, min(sourceFrames, maxFrames))
         let frameBytes = max(1, size.width * size.height * 4)
         var count = min(available, Int(Double(memoryBudget) / Double(frameBytes)))
-        let floor = min(minFrames, available)
+        let floor = min(wanted, available)
         if count < floor {
             count = floor
             let shrink = (Double(memoryBudget) / (Double(count) * Double(frameBytes))).squareRoot()

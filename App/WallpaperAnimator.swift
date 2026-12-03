@@ -71,8 +71,8 @@ enum WallpaperEffect: String, CaseIterable, Identifiable {
 // MARK: - Rendering
 
 enum EffectRenderer {
-    static let frameCount = 30
-    static let frameDuration = 0.1 // 3 s loop
+    static let frameCount = 48
+    static let frameDuration = 1.0 / 20 // 2.4 s loop at 20 fps
     static let memoryBudget = 18 * 1024 * 1024
 
     struct Result {
@@ -106,7 +106,7 @@ enum EffectRenderer {
 
         let plan = FramePlan.make(
             source: baseSize, sourceFrames: frameCount, widget: preview ? baseSize : target,
-            maxFrames: frameCount, memoryBudget: memoryBudget
+            maxFrames: frameCount, memoryBudget: memoryBudget, minFrames: frameCount // smooth first
         )
         let frames = (0 ..< plan.count).map { i in
             fullFrame(effect: effect, base: base, size: plan.size, t: Double(i) / Double(plan.count))
@@ -165,7 +165,7 @@ enum EffectRenderer {
             let cg = ctx.cgContext
             switch effect {
             case .embers:
-                for p in particles(46, seed: 7, maxCycles: 2) {
+                for p in particles(46, seed: 7, maxCycles: 1) {
                     let y = (1 - frac(p.y + t * p.cycles)) * (h + 20 * unit) - 10 * unit
                     let x = p.x * w + sin(2 * .pi * (t * p.cycles + p.phase)) * w * 0.03
                     let r = (1.2 + 2.6 * p.size) * unit

@@ -180,19 +180,24 @@ enum LibraryLoader {
         var plan: FramePlan.Plan
     }
 
-    static func load(_ item: LibraryItem, widgetPixels: CGSize, maxFrames: Int, memoryBudget: Int) throws -> Loaded {
+    static func load(
+        _ item: LibraryItem, widgetPixels: CGSize, maxFrames: Int, memoryBudget: Int, targetFPS: Double? = nil
+    ) throws -> Loaded {
         guard let folder = LibraryStore.folder(for: item.id) else { throw LibraryStore.LibraryError.noAppGroup }
         switch item.kind {
         case .gif:
             let (gif, plan) = try GIFDecoder.decode(
                 url: folder.appendingPathComponent("source.gif"),
-                widgetPixels: widgetPixels, maxFrames: maxFrames, memoryBudget: memoryBudget
+                widgetPixels: widgetPixels, maxFrames: maxFrames, memoryBudget: memoryBudget, targetFPS: targetFPS
             )
             return Loaded(gif: gif, base: nil, plan: plan)
 
         case .frames:
             let files = LibraryStore.files(in: folder, extension: "jpg")
-            let (frames, plan) = try loadFrames(files, widgetPixels: widgetPixels, maxFrames: maxFrames, budget: memoryBudget)
+            let (frames, plan) = try loadFrames(
+                files, widgetPixels: widgetPixels, maxFrames: maxFrames, budget: memoryBudget,
+                minFrames: FramePlan.minFrames(loopSeconds: Double(files.count) * item.frameDuration, targetFPS: targetFPS)
+            )
             let step = Double(files.count) / Double(max(frames.count, 1))
             let gif = DecodedGIF(
                 frames: frames,
@@ -208,7 +213,8 @@ enum LibraryLoader {
             let files = LibraryStore.files(in: folder, extension: "png")
             let (frames, plan) = try loadFrames(
                 files, widgetPixels: widgetPixels, maxFrames: maxFrames,
-                budget: max(memoryBudget - baseBytes, memoryBudget / 3)
+                budget: max(memoryBudget - baseBytes, memoryBudget / 3),
+                minFrames: FramePlan.minFrames(loopSeconds: Double(files.count) * item.frameDuration, targetFPS: targetFPS)
             )
             let step = Double(files.count) / Double(max(frames.count, 1))
             let gif = DecodedGIF(
@@ -221,11 +227,13 @@ enum LibraryLoader {
     }
 
     /// Evenly spaced subset of `files`, decoded at the planned size.
-    private static func loadFrames(_ files: [URL], widgetPixels: CGSize, maxFrames: Int, budget: Int) throws -> ([UIImage], FramePlan.Plan) {
+    private static func loadFrames(
+        _ files: [URL], widgetPixels: CGSize, maxFrames: Int, budget: Int, minFrames: Int
+    ) throws -> ([UIImage], FramePlan.Plan) {
         guard let first = files.first, let size = pixelSize(first) else { throw GIFDecodeError.noFrames("library item") }
         let plan = FramePlan.make(
             source: size, sourceFrames: files.count, widget: widgetPixels,
-            maxFrames: maxFrames, memoryBudget: budget
+            maxFrames: maxFrames, memoryBudget: budget, minFrames: minFrames
         )
         let step = Double(files.count) / Double(plan.count)
         let maxPixel = Int(max(plan.size.width, plan.size.height).rounded(.up))

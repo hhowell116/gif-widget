@@ -87,6 +87,34 @@ struct GIFQuery: EntityQuery {
     }
 }
 
+/// Frame rate vs resolution within the widget's memory budget.
+enum WidgetQuality: String, AppEnum {
+    case smooth
+    case balanced
+    case sharp
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Quality"
+    static var caseDisplayRepresentations: [WidgetQuality: DisplayRepresentation] = [
+        .smooth: "Smooth (24 fps, softer)",
+        .balanced: "Balanced (15 fps)",
+        .sharp: "Sharp (fewer frames)",
+    ]
+
+    /// Minimum frame rate to keep; nil = resolution first.
+    var targetFPS: Double? {
+        switch self {
+        case .smooth: return 24
+        case .balanced: return 15
+        case .sharp: return nil
+        }
+    }
+
+    /// Steady sampling rate for video clips.
+    var clipFPS: Double {
+        targetFPS ?? 12
+    }
+}
+
 enum WidgetMode: String, AppEnum {
     case animated
     case still
@@ -109,6 +137,9 @@ struct SelectGIFIntent: WidgetConfigurationIntent {
     // Property name kept from v0.1 so existing widgets keep their selection.
     @Parameter(title: "Source")
     var gif: GIFEntity?
+
+    @Parameter(title: "Quality", default: .balanced)
+    var quality: WidgetQuality
 
     @Parameter(title: "Mode", default: .animated)
     var mode: WidgetMode
