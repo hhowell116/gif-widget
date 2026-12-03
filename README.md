@@ -71,6 +71,27 @@ downloaded on the phone; this repo never redistributes them. Layout mockups in
 Widget **Mode** (Edit Widget): Animated, Static first frame, Rotation test (checks the
 clock-hand effect and the frame masks), Debug (prints what the widget found).
 
+## Lock Screen animation: what is possible
+
+- **Live Photo wallpaper** (Lock tab > Save Live Photo): plays when you wake the phone or
+  press and hold the Lock Screen, then settles on the last frame. iOS decides when it plays.
+- **Loop on Lock Screen**: loops continuously while the app's (silent) Now Playing session
+  is active, but iOS shows a media player on the Lock Screen for it.
+- **A continuous loop with no player** is not possible from a normal app. The only route is
+  WorkTweaks: in a live wallpaper, tap **Export for WorkTweaks** (a seamless loop up to
+  12 s, MP4, sized for the iPhone Duo; saved to Photos, Share to put it in Files), then
+  import that video in WorkTweaks and follow its own instructions for video wallpapers.
+
+## Testing
+
+`.github/workflows/test.yml` runs unit and UI tests in the iOS Simulator (an iPhone and
+an iPad, for wide layouts) on every push: frame budgets per widget Quality, effects,
+calibration detection, the AI upscaler, every tab and wallpaper detail, saves, the Lock
+Screen loop's Stop, My GIFs import/delete and Animate for widget, with peak memory,
+screenshots and a screen recording in the artifacts. Device-only (not testable in the
+Simulator): Lock Screen Motion, Now Playing full-screen artwork, and widget animation on
+the Home Screen.
+
 ## Sideloading with Sideloadly (free Apple ID)
 
 1. Install Sideloadly and iTunes/Apple Devices (Windows) or use macOS; plug in the iPhone
