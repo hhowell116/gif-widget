@@ -110,20 +110,35 @@ private struct SourceDetail<Preview: View>: View {
 /// Looping, muted video preview.
 struct ClipPlayer: View {
     let url: URL?
+    var playing = true
     @State private var player: AVQueuePlayer?
     @State private var looper: AVPlayerLooper?
 
     var body: some View {
         VideoPlayer(player: player)
             .disabled(true)
-            .onAppear {
-                guard player == nil, let url else { return }
-                let queue = AVQueuePlayer()
-                queue.isMuted = true
-                looper = AVPlayerLooper(player: queue, templateItem: AVPlayerItem(url: url))
-                player = queue
-                queue.play()
+            .onAppear { update() }
+            .onChange(of: playing) { _ in update() }
+            .onDisappear {
+                player?.pause()
+                player = nil
+                looper = nil
             }
-            .onDisappear { player?.pause() }
+    }
+
+    /// Plays only while visible and active; under UI tests it never autoplays (a playing
+    /// video keeps the app from going idle, which XCUITest waits for).
+    private func update() {
+        guard playing, !MemoryMonitor.isUITest else {
+            player?.pause()
+            return
+        }
+        if player == nil, let url {
+            let queue = AVQueuePlayer()
+            queue.isMuted = true
+            looper = AVPlayerLooper(player: queue, templateItem: AVPlayerItem(url: url))
+            player = queue
+        }
+        player?.play()
     }
 }

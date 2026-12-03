@@ -166,7 +166,7 @@ struct WallpaperPager: View {
     var body: some View {
         TabView(selection: $selection) {
             ForEach(items) { item in
-                WallpaperDetail(item: item).tag(item.id)
+                WallpaperDetail(item: item, isActive: item.id == selection).tag(item.id)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
@@ -264,6 +264,8 @@ enum Subject {
 
 struct WallpaperDetail: View {
     let item: Catalog.Wallpaper
+    /// Set by the pager: only the visible page loads its image (all pages are built).
+    var isActive = true
     @State private var image: UIImage?
     @State private var originalFile: URL?
     @State private var originalSize: CGSize = .zero
@@ -405,7 +407,16 @@ struct WallpaperDetail: View {
             }
             .padding()
         }
-        .task { await load() }
+        // The pager builds every page: only the visible one holds its picture in memory.
+        .task(id: isActive) {
+            if isActive {
+                await load()
+            } else {
+                image = nil
+                preview = nil
+                advancedReady = false
+            }
+        }
         .onChange(of: mode) { _ in renderPreview() }
     }
 
@@ -619,7 +630,7 @@ struct LivePager: View {
     var body: some View {
         TabView(selection: $selection) {
             ForEach(items) { item in
-                LiveWallpaperDetail(item: item).tag(item.id)
+                LiveWallpaperDetail(item: item, isActive: item.id == selection).tag(item.id)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
@@ -630,6 +641,8 @@ struct LivePager: View {
 
 struct LiveWallpaperDetail: View {
     let item: Catalog.VideoItem
+    /// Set by the pager: only the visible page plays its video.
+    var isActive = true
     @State private var status: String?
     @State private var busy = false
     @State private var format: LivePhotoMaker.Format = .camera
@@ -670,7 +683,7 @@ struct LiveWallpaperDetail: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                ClipPlayer(url: item.previewURL ?? item.videoURL)
+                ClipPlayer(url: item.previewURL ?? item.videoURL, playing: isActive)
                     .aspectRatio(CGFloat(item.width ?? 9) / CGFloat(item.height ?? 16), contentMode: .fit)
                     .frame(maxHeight: 420)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))

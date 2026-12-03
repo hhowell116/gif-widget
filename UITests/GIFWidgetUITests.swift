@@ -65,12 +65,31 @@ final class GIFWidgetUITests: XCTestCase {
         return number
     }
 
+    /// Photos permission and delete confirmations are system alerts that block the app
+    /// while a test only polls (interruption monitors fire only on interaction).
+    private func handleSystemAlerts() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for source in [springboard, app!] {
+            let alert = source.alerts.firstMatch
+            guard alert.exists else { continue }
+            for label in ["Allow Full Access", "Allow Access to All Photos", "Allow", "Delete", "OK"] {
+                let button = alert.buttons[label]
+                if button.exists {
+                    metric("ALERT tapped \(label): \(alert.label)")
+                    button.tap()
+                    return
+                }
+            }
+        }
+    }
+
     /// Waits until a status text contains one of `markers`; returns seconds taken.
     @discardableResult
     private func waitForStatus(_ id: String, containing markers: [String], timeout: TimeInterval) -> TimeInterval {
         let start = Date()
         let status = app.staticTexts[id].firstMatch
         while Date().timeIntervalSince(start) < timeout {
+            handleSystemAlerts()
             if status.exists, markers.contains(where: { status.label.contains($0) }) { break }
             Thread.sleep(forTimeInterval: 0.5)
         }
