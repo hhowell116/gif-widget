@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated": "2026-12-02",
+  "generated": "2026-12-03",
   "wallpapers": [
     {
       "id": "0wvj2x",
@@ -160,6 +160,16 @@
       "sourceURL": "https://wallhaven.cc/w/7pq2de",
       "width": 3840,
       "height": 2160,
+      "kind": "duo"
+    },
+    {
+      "id": "duo-berserk-eclipse-red",
+      "title": "Berserk: Eclipse over a blood-red field with Guts",
+      "imageURL": "https://w.wallhaven.cc/full/m3/wallhaven-m36vq9.jpg",
+      "thumbURL": "https://th.wallhaven.cc/small/m3/m36vq9.jpg",
+      "sourceURL": "https://wallhaven.cc/w/m36vq9",
+      "width": 4096,
+      "height": 2892,
       "kind": "duo"
     },
     {
@@ -399,6 +409,11 @@
       "kind": "portrait"
     },
     {
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/4k/3964/",
+        "videoWidth": 3840,
+        "videoHeight": 2160
+      },
       "id": "attack-on-titan-levi-hooded",
       "title": "Attack on Titan: Levi hooded, black and white",
       "sourceURL": "https://motionbgs.com/levi-ackerman-in-aot",
@@ -409,14 +424,14 @@
       "videoHeight": 2160,
       "width": 3840,
       "height": 2160,
-      "kind": "duo",
-      "wide": {
-        "videoURL": "https://motionbgs.com/dl/4k/3964/",
-        "videoWidth": 3840,
-        "videoHeight": 2160
-      }
+      "kind": "duo"
     },
     {
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/4k/2015/",
+        "videoWidth": 3840,
+        "videoHeight": 2160
+      },
       "id": "berserk-eclipse",
       "title": "Berserk: Guts under the eclipse ring",
       "sourceURL": "https://motionbgs.com/berserk",
@@ -427,14 +442,14 @@
       "videoHeight": 2160,
       "width": 1920,
       "height": 1080,
-      "kind": "duo",
-      "wide": {
-        "videoURL": "https://motionbgs.com/dl/4k/2015/",
-        "videoWidth": 3840,
-        "videoHeight": 2160
-      }
+      "kind": "duo"
     },
     {
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/hd/2755/",
+        "videoWidth": 1920,
+        "videoHeight": 1080
+      },
       "id": "berserk-red-moon",
       "title": "Berserk: Guts silhouetted under a blood-red moon",
       "sourceURL": "https://motionbgs.com/berserk-moon-animated",
@@ -445,14 +460,14 @@
       "videoHeight": 1080,
       "width": 1920,
       "height": 1080,
-      "kind": "duo",
-      "wide": {
-        "videoURL": "https://motionbgs.com/dl/hd/2755/",
-        "videoWidth": 1920,
-        "videoHeight": 1080
-      }
+      "kind": "duo"
     },
     {
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/hd/2573/",
+        "videoWidth": 1920,
+        "videoHeight": 1080
+      },
       "id": "black-clover-asta-devil",
       "title": "Black Clover: Asta in devil form",
       "sourceURL": "https://motionbgs.com/asta-devil",
@@ -463,14 +478,14 @@
       "videoHeight": 1080,
       "width": 1920,
       "height": 1080,
-      "kind": "duo",
-      "wide": {
-        "videoURL": "https://motionbgs.com/dl/hd/2573/",
-        "videoWidth": 1920,
-        "videoHeight": 1080
-      }
+      "kind": "duo"
     },
     {
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/4k/2603/",
+        "videoWidth": 3840,
+        "videoHeight": 2160
+      },
       "id": "chainsaw-man-denji",
       "title": "Chainsaw Man: Denji in chainsaw form, dark",
       "sourceURL": "https://motionbgs.com/denji",
@@ -481,9 +496,40 @@
       "videoHeight": 2160,
       "width": 1920,
       "height": 1080,
+      "kind": "duo"
+    },
+    {
+      "id": "rx-7-neon-street",
+      "title": "JDM: RX-7 in a rainy neon street",
+      "sourceURL": "https://motionbgs.com/mazda-rx-7-standing-on-the-street",
+      "videoURL": "https://motionbgs.com/dl/hd/666/",
+      "previewURL": "https://motionbgs.com/media/666/mazda-rx-7-standing-on-the-street.960x540.mp4",
+      "posterURL": "https://motionbgs.com/media/666/mazda-rx-7-standing-on-the-street.jpg",
+      "videoWidth": 1920,
+      "videoHeight": 1080,
+      "width": 1920,
+      "height": 1080,
       "kind": "duo",
       "wide": {
-        "videoURL": "https://motionbgs.com/dl/4k/2603/",
+        "videoURL": "https://motionbgs.com/dl/hd/666/",
+        "videoWidth": 1920,
+        "videoHeight": 1080
+      }
+    },
+    {
+      "id": "toji-heavenly-restriction",
+      "title": "Jujutsu Kaisen: Toji in chains before a pale moon",
+      "sourceURL": "https://motionbgs.com/toji-fushiguros-heavenly-restriction",
+      "videoURL": "https://motionbgs.com/dl/4k/9239/",
+      "previewURL": "https://motionbgs.com/media/9239/toji-fushiguros-heavenly-restriction.960x540.mp4",
+      "posterURL": "https://motionbgs.com/media/9239/toji-fushiguros-heavenly-restriction.3840x2160.jpg",
+      "videoWidth": 3840,
+      "videoHeight": 2160,
+      "width": 1920,
+      "height": 1080,
+      "kind": "duo",
+      "wide": {
+        "videoURL": "https://motionbgs.com/dl/4k/9239/",
         "videoWidth": 3840,
         "videoHeight": 2160
       }
@@ -558,6 +604,27 @@
   ],
   "layouts": [
     {
+      "id": "berserk-sword-red",
+      "title": "Berserk sword red",
+      "imageURL": "https://raw.githubusercontent.com/hhowell116/gif-widget/main/catalog/layouts/berserk-sword-red.png",
+      "wallpaperId": null,
+      "steps": "Wallpaper: Berserk (art) (5y7g51)  `5y7g51.jpg`. The Dragonslayer runs down the middle. Small widgets sit in the red left and the black lower area.\n\nGrid: Folded (outer) = 4 columns x 5 rows plus dock; a Small widget = 2x2 icons, Medium = 4x2, Large = 4x4. Unfolded (inner, portrait) = 8 columns x 10 rows plus dock; Extra-large = 8x4 where marked. Rows count from the top, columns from the left. Scriptable theme: `berserk`. GIF effect: embers. Accent #ff3b2f.\n\n## Folded (outer 1398x2034)\n1. Small **Sun Arc** (Scriptable) at row 1, cols 1-2. Parameter: `berserk`.\n2. Small **GIF Widget** at row 3, cols 2-3. Cut the art in this spot from the wallpaper, then Animate for widget: **embers**.\nLeave everything else empty (the dashed keep-clear boxes in the mockup). Dock: 4 dark tinted icons.\n\n## Unfolded (inner portrait 1878x2670)\n1. Small **Sun Arc** (Scriptable) at row 1, cols 1-2. Parameter: `berserk`.\n2. Small **GIF Widget** at row 1, cols 4-5. Cut the art in this spot from the wallpaper, then Animate for widget: **embers**.\n3. Small **Weather Hourly** (Scriptable) at row 1, cols 7-8. Parameter: `berserk`.\n4. Small **Music Launcher** (Scriptable) at row 3, cols 1-2. Parameter: `berserk`.\n5. Small **Lock Launcher** (transparent 2x2 grid) at row 3, cols 7-8. Put your most-used apps here; match the glyph tint to #ff3b2f.\n6. 2 app icons in a row at row 10, cols 1-2. Icons: dark tinted, accent #ff3b2f.\nLeave everything else empty. Dock: 4 dark tinted icons.\n\nAnimated element: the GIF Widget slot (embers); the clock widgets tick live."
+    },
+    {
+      "id": "black-clover-asta-ink",
+      "title": "Black Clover Asta ink",
+      "imageURL": "https://raw.githubusercontent.com/hhowell116/gif-widget/main/catalog/layouts/black-clover-asta-ink.png",
+      "wallpaperId": null,
+      "steps": "Wallpaper: Black Clover: Asta black form, ink style (duo-black-clover-asta-ink)  `duo-black-clover-asta-ink.jpg`. Asta's face and the ink hair sweep stay clear in the middle; flanks are the white-grey margins.\n\nGrid: Folded (outer) = 4 columns x 5 rows plus dock; a Small widget = 2x2 icons, Medium = 4x2, Large = 4x4. Unfolded (inner, landscape) = 11 columns x 7 rows plus dock; Extra-large = 8x4 where marked. Rows count from the top, columns from the left. Scriptable theme: `ink`. GIF effect: ink/smoke. Accent #d23a36.\n\n## Folded (outer 1398x2034)\n1. Small **GIF Widget** at row 2, cols 2-3. Cut the art in this spot from the wallpaper, then Animate for widget: **ink/smoke**.\n2. Medium **Flip Clock** (Scriptable) at row 4, cols 1-4. Parameter: `ink`.\nLeave everything else empty (the dashed keep-clear boxes in the mockup). Dock: 4 dark tinted icons.\n\n## Unfolded (inner landscape 2670x1878)\n1. Medium **Flip Clock** (Scriptable) at row 1, cols 1-4. Parameter: `ink`.\n2. Medium **Lock Launcher** (transparent 4x2 grid) at row 1, cols 8-11. Put your most-used apps here; match the glyph tint to #d23a36.\n3. Small **GIF Widget** at row 2, cols 5-6. Cut the art in this spot from the wallpaper, then Animate for widget: **ink/smoke**.\n4. Medium **Progress Bars** (Scriptable) at row 3, cols 1-4. Parameter: `ink`.\n5. Small **Sun Arc** (Scriptable) at row 3, cols 9-10. Parameter: `ink`.\n6. 3 app icons in a row at row 7, cols 1-3. Icons: dark tinted, accent #d23a36.\nLeave everything else empty. Dock: 4 dark tinted icons.\n\nAnimated element: the GIF Widget slot (ink/smoke); the clock widgets tick live."
+    },
+    {
+      "id": "black-clover-asta-smoke",
+      "title": "Black Clover Asta smoke",
+      "imageURL": "https://raw.githubusercontent.com/hhowell116/gif-widget/main/catalog/layouts/black-clover-asta-smoke.png",
+      "wallpaperId": null,
+      "steps": "Wallpaper: Black Clover (art) (3z9xl9)  `3z9xl9.jpg`. Asta and the ink-smoke column stay clear; widgets live in the lower third and the side margins.\n\nGrid: Folded (outer) = 4 columns x 5 rows plus dock; a Small widget = 2x2 icons, Medium = 4x2, Large = 4x4. Unfolded (inner, portrait) = 8 columns x 10 rows plus dock; Extra-large = 8x4 where marked. Rows count from the top, columns from the left. Scriptable theme: `ink`. GIF effect: ink/smoke. Accent #d23a36.\n\n## Folded (outer 1398x2034)\n1. Small **GIF Widget** at row 2, cols 2-3. Cut the art in this spot from the wallpaper, then Animate for widget: **ink/smoke**.\n2. Small **Moon Phase** (Scriptable) at row 4, cols 1-2. Parameter: `ink`.\n3. 2 app icons in a row at row 5, cols 3-4. Icons: dark tinted, accent #d23a36.\nLeave everything else empty (the dashed keep-clear boxes in the mockup). Dock: 4 dark tinted icons.\n\n## Unfolded (inner portrait 1878x2670)\n1. Small **Moon Phase** (Scriptable) at row 1, cols 1-2. Parameter: `ink`.\n2. Small **GIF Widget** at row 2, cols 3-4. Cut the art in this spot from the wallpaper, then Animate for widget: **ink/smoke**.\n3. Small **Lock Launcher** (transparent 2x2 grid) at row 3, cols 1-2. Put your most-used apps here; match the glyph tint to #d23a36.\n4. Medium **Flip Clock** (Scriptable) at row 7, cols 1-4. Parameter: `ink`.\n5. Medium **Lock Launcher** (transparent 4x2 grid) at row 8, cols 5-8. Put your most-used apps here; match the glyph tint to #d23a36.\n6. 4 app icons in a row at row 10, cols 1-4. Icons: dark tinted, accent #d23a36.\nLeave everything else empty. Dock: 4 dark tinted icons.\n\nAnimated element: the GIF Widget slot (ink/smoke); the clock widgets tick live."
+    },
+    {
       "id": "denji-chainsaw-man",
       "title": "Denji (Chainsaw Man)",
       "imageURL": "https://raw.githubusercontent.com/hhowell116/gif-widget/main/catalog/layouts/denji-chainsaw-man.png",
@@ -579,6 +646,20 @@
       "steps": "Wallpaper: \"Guts\" (inner crop for the inner screen, outer crop for the outer screen). Mockup is the inner screen; the grid is 8 icon columns, so a Small widget = 2x2 icons, Medium = 4x2, Large = 4x4. Rows count from the top.\n\nKeep rows 1-4 empty (Guts and the swords). Icons: dark tinted, crimson glyphs.\n1. Set the wallpaper to inner-1878x2670.jpg (home), turn on Dim/Tinted icons (dark).\n2. Medium **Flip clock** at row 5, left (animated: ticks every second). Colours: charcoal card, ember red digits (#e8401f on near-black).\n3. Small **Music launcher** at row 5, cols 5-6. Four icons beside it (cols 7-8).\n4. Medium **Day/week/year progress** at row 7, left. Four icons to its right.\n5. Leave rows 9-11 empty (bone pile and the Berserk title). Dock: 4 dark icons.\n6. Animated element: the flip clock. Optional: a GIF widget cut from the eclipse flame art in the Small slot instead of Music."
     },
     {
+      "id": "jdm-r34-night-rain",
+      "title": "JDM R34 night rain",
+      "imageURL": "https://raw.githubusercontent.com/hhowell116/gif-widget/main/catalog/layouts/jdm-r34-night-rain.png",
+      "wallpaperId": null,
+      "steps": "Wallpaper: Duo JDM R34 night rain (jdm-r34-night-rain)  `jdm-r34-night-rain.png`. The subject (15%,25%,72%,85% of the image, x0,y0,x1,y1) stays clear; widgets use the empty areas around it.\n\nGrid: Folded (outer) = 4 columns x 5 rows plus dock; a Small widget = 2x2 icons, Medium = 4x2, Large = 4x4. Unfolded (inner, landscape) = 11 columns x 7 rows plus dock; Extra-large = 8x4 where marked. Rows count from the top, columns from the left. Scriptable theme: `drift`. GIF effect: rain. Accent #ff3a2a.\n\n## Folded (outer 1398x2034)\n1. 4 app icons in a row at row 1, cols 1-4. Icons: dark tinted, accent #ff3a2a.\n2. Small **GIF Widget** at row 3, cols 1-2. Cut the art in this spot from the wallpaper, then Animate for widget: **rain**.\nLeave everything else empty (the dashed keep-clear boxes in the mockup). Dock: 4 dark tinted icons.\n\n## Unfolded (inner landscape 2670x1878)\n1. Medium **Neon Clock** (Scriptable) at row 1, cols 1-4. Parameter: `drift`.\n2. Medium **Lock Launcher** (transparent 4x2 grid) at row 1, cols 5-8. Put your most-used apps here; match the glyph tint to #ff3a2a.\n3. Small **Music Launcher** (Scriptable) at row 1, cols 9-10. Parameter: `drift`.\n4. Small **GIF Widget** at row 3, cols 2-3. Cut the art in this spot from the wallpaper, then Animate for widget: **rain**.\nLeave everything else empty. Dock: 4 dark tinted icons.\n\nWallpaper status: needs-review (layout applies if you approve the wallpaper)\n\nAnimated element: the GIF Widget slot (rain); the clock widgets tick live."
+    },
+    {
+      "id": "jdm-night-street-cars",
+      "title": "JDM night street cars",
+      "imageURL": "https://raw.githubusercontent.com/hhowell116/gif-widget/main/catalog/layouts/jdm-night-street-cars.png",
+      "wallpaperId": null,
+      "steps": "Wallpaper: Duo JDM night street cars (jdm-night-street-cars)  `jdm-night-street-cars.jpg`. The subject (25%,55%,60%,90% of the image, x0,y0,x1,y1) stays clear; widgets use the empty areas around it.\n\nGrid: Folded (outer) = 4 columns x 5 rows plus dock; a Small widget = 2x2 icons, Medium = 4x2, Large = 4x4. Unfolded (inner, landscape) = 11 columns x 7 rows plus dock; Extra-large = 8x4 where marked. Rows count from the top, columns from the left. Scriptable theme: `drift`. GIF effect: embers. Accent #ffa030.\n\n## Folded (outer 1398x2034)\n1. Medium **Weather Hourly** (Scriptable) at row 1, cols 1-4. Parameter: `drift`.\n2. 4 app icons in a row at row 3, cols 1-4. Icons: dark tinted, accent #ffa030.\n3. Small **GIF Widget** at row 4, cols 1-2. Cut the art in this spot from the wallpaper, then Animate for widget: **embers**.\nLeave everything else empty (the dashed keep-clear boxes in the mockup). Dock: 4 dark tinted icons.\n\n## Unfolded (inner landscape 2670x1878)\n1. Extra-large **Weather Hourly** (Scriptable) at row 1, cols 1-8. Parameter: `drift`. Extra-large slot (inner screen only).\n2. Small **Music Launcher** (Scriptable) at row 1, cols 9-10. Parameter: `drift`.\n3. Medium **Lock Launcher** (transparent 4x2 grid) at row 5, cols 8-11. Put your most-used apps here; match the glyph tint to #ffa030.\n4. Small **GIF Widget** at row 6, cols 3-4. Cut the art in this spot from the wallpaper, then Animate for widget: **embers**.\n5. 3 app icons in a row at row 7, cols 9-11. Icons: dark tinted, accent #ffa030.\nLeave everything else empty. Dock: 4 dark tinted icons. The Extra-large slot can be swapped for two Large widgets side by side.\n\nWallpaper status: needs-review (layout applies if you approve the wallpaper)\n\nAnimated element: the GIF Widget slot (embers); the clock widgets tick live."
+    },
+    {
       "id": "kaneki",
       "title": "Kaneki",
       "imageURL": "https://raw.githubusercontent.com/hhowell116/gif-widget/main/catalog/layouts/kaneki.png",
@@ -591,6 +672,13 @@
       "imageURL": "https://raw.githubusercontent.com/hhowell116/gif-widget/main/catalog/layouts/levi.png",
       "wallpaperId": "kwk88q",
       "steps": "Wallpaper: \"Levi Ackerman\" (inner crop for the inner screen, outer crop for the outer screen). Mockup is the inner screen; the grid is 8 icon columns, so a Small widget = 2x2 icons, Medium = 4x2, Large = 4x4. Rows count from the top.\n\nMonochrome: everything greyscale so Levi stays the only focus. The centre column stays empty.\n1. Wallpaper: inner-1878x2670.jpg. Icons: dark tinted (greyscale mode), steel glyphs (#9aa5ad).\n2. Medium **Flip clock** centred at row 1 (above his head). Greyscale. Animated: ticks.\n3. Icons: one column down each edge (col 1 and col 8, rows 4-9), nothing in the middle.\n4. Medium **Day/week/year progress** centred at row 10, grey bars.\n5. Dock: 4 dark icons.\n6. Animated element: the flip clock."
+    },
+    {
+      "id": "tokyo-ghoul-haise-checkered",
+      "title": "Tokyo Ghoul Haise checkered",
+      "imageURL": "https://raw.githubusercontent.com/hhowell116/gif-widget/main/catalog/layouts/tokyo-ghoul-haise-checkered.png",
+      "wallpaperId": null,
+      "steps": "Wallpaper: Duo Tokyo Ghoul Haise checkered (tokyo-ghoul-haise-checkered)  `tokyo-ghoul-haise-checkered.jpg`. The subject (10%,0%,62%,90% of the image, x0,y0,x1,y1) stays clear; widgets use the empty areas around it.\n\nGrid: Folded (outer) = 4 columns x 5 rows plus dock; a Small widget = 2x2 icons, Medium = 4x2, Large = 4x4. Unfolded (inner, landscape) = 11 columns x 7 rows plus dock; Extra-large = 8x4 where marked. Rows count from the top, columns from the left. Scriptable theme: `kaneki`. GIF effect: glitch. Accent #ff4a5a.\n\n## Folded (outer 1398x2034)\n1. Small **GIF Widget** at row 1, cols 1-2. Cut the art in this spot from the wallpaper, then Animate for widget: **glitch**.\nLeave everything else empty (the dashed keep-clear boxes in the mockup). Dock: 4 dark tinted icons.\n\n## Unfolded (inner landscape 2670x1878)\n1. Small **GIF Widget** at row 1, cols 1-2. Cut the art in this spot from the wallpaper, then Animate for widget: **glitch**.\n2. Small **Music Launcher** (Scriptable) at row 1, cols 9-10. Parameter: `kaneki`.\n3. 3 app icons in a row at row 7, cols 9-11. Icons: dark tinted, accent #ff4a5a.\nLeave everything else empty. Dock: 4 dark tinted icons.\n\nWallpaper status: needs-review (layout applies if you approve the wallpaper)\n\nAnimated element: the GIF Widget slot (glitch); the clock widgets tick live."
     }
   ]
 }
