@@ -99,7 +99,8 @@ jobs:
             -project GIFWidget.xcodeproj -scheme GIFWidget \
             -destination "id=$IPHONE" -destination "id=$IPAD" \
             -resultBundlePath TestResults.xcresult \
-            -parallel-testing-enabled NO \n            -disable-concurrent-destination-testing \
+            -parallel-testing-enabled NO \
+            -disable-concurrent-destination-testing \
             "${ONLY[@]}" \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
             > test.log 2>&1 || true
