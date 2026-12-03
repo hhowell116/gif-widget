@@ -153,6 +153,16 @@
       "kind": "portrait"
     },
     {
+      "id": "duo-batman-dark-silhouette",
+      "title": "Batman: Batman in black on black with glowing white eyes, concept-art feel",
+      "imageURL": "https://w.wallhaven.cc/full/m9/wallhaven-m96d8m.jpg",
+      "thumbURL": "https://th.wallhaven.cc/small/m9/m96d8m.jpg",
+      "sourceURL": "https://wallhaven.cc/w/m96d8m",
+      "width": 3840,
+      "height": 2160,
+      "kind": "duo"
+    },
+    {
       "id": "duo-berserk-dark-forest",
       "title": "Berserk: Guts in a dark forest",
       "imageURL": "https://w.wallhaven.cc/full/7p/wallhaven-7pq2de.jpg",
@@ -203,6 +213,16 @@
       "kind": "duo"
     },
     {
+      "id": "duo-berserk-guts-under-the-moon-portrait",
+      "title": "Berserk: Guts with greatsword against a huge moon, portrait orientation",
+      "imageURL": "https://w.wallhaven.cc/full/e8/wallhaven-e882e8.jpg",
+      "thumbURL": "https://th.wallhaven.cc/small/e8/e882e8.jpg",
+      "sourceURL": "https://wallhaven.cc/w/e882e8",
+      "width": 4751,
+      "height": 8444,
+      "kind": "duo"
+    },
+    {
       "id": "duo-berserk-misty-path",
       "title": "Berserk: Guts walking a foggy forest",
       "imageURL": "https://w.wallhaven.cc/full/dp/wallhaven-dpe35j.jpg",
@@ -218,6 +238,16 @@
       "imageURL": "https://w.wallhaven.cc/full/o3/wallhaven-o35dx5.jpg",
       "thumbURL": "https://th.wallhaven.cc/small/o3/o35dx5.jpg",
       "sourceURL": "https://wallhaven.cc/w/o35dx5",
+      "width": 3840,
+      "height": 2160,
+      "kind": "duo"
+    },
+    {
+      "id": "duo-berserk-red-beast-fire",
+      "title": "Berserk: Guts in Berserker armor in red and black flame",
+      "imageURL": "https://w.wallhaven.cc/full/xe/wallhaven-xekg7z.png",
+      "thumbURL": "https://th.wallhaven.cc/small/xe/xekg7z.jpg",
+      "sourceURL": "https://wallhaven.cc/w/xekg7z",
       "width": 3840,
       "height": 2160,
       "kind": "duo"
@@ -253,6 +283,16 @@
       "kind": "duo"
     },
     {
+      "id": "duo-chainsaw-man-denji-in-the-rain",
+      "title": "DUO REVEAL - Chainsaw Man: Denji transforming in rain, red and black chainsaw smear",
+      "imageURL": "https://w.wallhaven.cc/full/xe/wallhaven-xeem53.jpg",
+      "thumbURL": "https://th.wallhaven.cc/small/xe/xeem53.jpg",
+      "sourceURL": "https://wallhaven.cc/w/xeem53",
+      "width": 3687,
+      "height": 1944,
+      "kind": "duo"
+    },
+    {
       "id": "duo-chainsaw-man-denji-painted",
       "title": "Chainsaw Man: Denji painted in red and black",
       "imageURL": "https://w.wallhaven.cc/full/e8/wallhaven-e8e9y8.jpg",
@@ -273,6 +313,16 @@
       "kind": "duo"
     },
     {
+      "id": "duo-jjk-gojo-eye-reflection",
+      "title": "DUO REVEAL - Jujutsu Kaisen: Gojo's eye reflecting the Geto silhouette, pale watercolour linework",
+      "imageURL": "https://w.wallhaven.cc/full/pk/wallhaven-pkgoge.jpg",
+      "thumbURL": "https://th.wallhaven.cc/small/pk/pkgoge.jpg",
+      "sourceURL": "https://wallhaven.cc/w/pkgoge",
+      "width": 2732,
+      "height": 1703,
+      "kind": "duo"
+    },
+    {
       "id": "duo-jujutsu-kaisen-sukuna-fire",
       "title": "Jujutsu Kaisen: Sukuna arms open in flames",
       "imageURL": "https://w.wallhaven.cc/full/rr/wallhaven-rrxmgw.jpg",
@@ -280,6 +330,16 @@
       "sourceURL": "https://wallhaven.cc/w/rrxmgw",
       "width": 3840,
       "height": 2160,
+      "kind": "duo"
+    },
+    {
+      "id": "duo-samurai-red-tree-moon-cliff",
+      "title": "DUO REVEAL - Original samurai: lone samurai on a cliff beneath a red tree and moon, misty painting",
+      "imageURL": "https://w.wallhaven.cc/full/gp/wallhaven-gpv12q.png",
+      "thumbURL": "https://th.wallhaven.cc/small/gp/gpv12q.jpg",
+      "sourceURL": "https://wallhaven.cc/w/gpv12q",
+      "width": 2560,
+      "height": 1440,
       "kind": "duo"
     },
     {
