@@ -72,6 +72,29 @@ final class FramePipelineTests: XCTestCase {
         }
     }
 
+    /// The calibrated "animate a slot" path keeps the wallpaper at the slot's on-screen
+    /// pixel size, so the widget lines up 1:1 with the wallpaper (scale ~1.00). The still
+    /// base carries the full-resolution slot crop; only the transparent effect overlay
+    /// may be smaller.
+    func testSlotRenderKeepsOnScreenScale() {
+        // A "screenshot" with a small widget slot at @3x (170 pt widget = 510 px).
+        let widgetPx = CGSize(width: 510, height: 510)
+        let screenshot = DuoMaster.render(size: CGSize(width: 1206, height: 2622)) { ctx in
+            UIColor.purple.setFill(); ctx.fill(CGRect(origin: .zero, size: CGSize(width: 1206, height: 2622)))
+        }
+        let slot = CalibratedSlot(rect: CGRect(x: 90, y: 300, width: 510, height: 510), family: "small")
+        let results = SlotDesigner.render(
+            screenshot: screenshot.cgImage!, slots: [slot], effect: .embers, strokes: [], brush: 0.06, feather: 0.03
+        )
+        let result = try! XCTUnwrap(results.first)
+        // Base = exactly the slot's pixels: scale against the widget size is 1.00.
+        let scale = max(result.base.size.width, result.base.size.height) / max(widgetPx.width, widgetPx.height)
+        metric("SCALE slot base \(Int(result.base.size.width))x\(Int(result.base.size.height)) vs widget \(Int(widgetPx.width))x\(Int(widgetPx.height)) = \(String(format: "%.3f", scale))")
+        XCTAssertEqual(scale, 1.0, accuracy: 0.02, "slot base must be the on-screen size of the slot")
+        XCTAssertEqual(result.base.size.width / result.base.size.height, 1.0, accuracy: 0.01, "no letterbox")
+        XCTAssertTrue(result.isOverlay)
+    }
+
     func testRecipeCodeRoundTrip() {
         let recipe = AnimationRecipe(wallpaperID: "0wvj2x", master: .original, effect: .embers,
                                      crop: CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.25))
@@ -132,35 +155,52 @@ final class UpscalerTests: XCTestCase {
 import AVFoundation
 
 final class LivePhotoMakerTests: XCTestCase {
-    /// A 720x1280, 4 s, 30 fps H.264 clip with a bar moving every frame.
+    /// Runs `work`, failing the test (instead of hanging) if it takes longer than `seconds`.
+    /// Software HEVC in the simulator can stall; this keeps the job from running for hours.
+    private struct Box<V>: @unchecked Sendable { let value: V }
+    private func withDeadline<T>(_ seconds: Double, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: Box<T>.self) { group in
+            group.addTask { Box(value: try await work()) }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                throw NSError(domain: "test", code: 1, userInfo: [NSLocalizedDescriptionKey: "timed out after \(Int(seconds)) s"])
+            }
+            let result = try await group.next()!
+            group.cancelAll()
+            return result.value
+        }
+    }
+
+    /// A 360x640, 2.5 s, 30 fps H.264 clip with a bar moving every frame (small so the
+    /// simulators software HEVC re-encode in make() stays fast).
     private func makeSourceVideo() async throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("source-\(UUID().uuidString).mp4")
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 720, AVVideoHeightKey: 1280,
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 360, AVVideoHeightKey: 640,
         ])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey as String: 720, kCVPixelBufferHeightKey as String: 1280,
+            kCVPixelBufferWidthKey as String: 360, kCVPixelBufferHeightKey as String: 640,
         ])
         writer.add(input)
         XCTAssertTrue(writer.startWriting())
         writer.startSession(atSourceTime: .zero)
-        for frame in 0 ..< 120 {
+        for frame in 0 ..< 75 {
             try await LivePhotoMaker.waitUntilReady(input, writer: writer)
             var buffer: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &buffer)
             let pixel = try XCTUnwrap(buffer)
             CVPixelBufferLockBaseAddress(pixel, [])
             let context = CGContext(
-                data: CVPixelBufferGetBaseAddress(pixel), width: 720, height: 1280, bitsPerComponent: 8,
+                data: CVPixelBufferGetBaseAddress(pixel), width: 360, height: 640, bitsPerComponent: 8,
                 bytesPerRow: CVPixelBufferGetBytesPerRow(pixel), space: CGColorSpaceCreateDeviceRGB(),
                 bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
             )!
             context.setFillColor(UIColor.darkGray.cgColor)
-            context.fill(CGRect(x: 0, y: 0, width: 720, height: 1280))
+            context.fill(CGRect(x: 0, y: 0, width: 360, height: 640))
             context.setFillColor(UIColor.orange.cgColor)
-            context.fill(CGRect(x: frame * 6, y: 0, width: 60, height: 1280)) // moves 6 px a frame
+            context.fill(CGRect(x: frame * 4, y: 0, width: 40, height: 640)) // moves 4 px a frame
             CVPixelBufferUnlockBaseAddress(pixel, [])
             adaptor.append(pixel, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30))
         }
@@ -204,7 +244,7 @@ final class LivePhotoMakerTests: XCTestCase {
     func testHalfSpeedHasNoRepeatedFrames() async throws {
         let source = try await makeSourceVideo()
         let start = Date()
-        let pair = try await LivePhotoMaker.make(from: source, seconds: 3, format: .camera, speed: 0.5, fps: 30)
+        let pair = try await withDeadline(120) { try await LivePhotoMaker.make(from: source, seconds: 3, format: .camera, speed: 0.5, fps: 30) }
         metric("LIVEPHOTO 0.5x made \(Int(pair.size.width))x\(Int(pair.size.height)) in \(String(format: "%.1f", Date().timeIntervalSince(start)))s")
         let differences = try await consecutiveDifferences(pair.video)
         let repeats = differences.filter { $0 < 0.05 }.count
@@ -217,7 +257,7 @@ final class LivePhotoMakerTests: XCTestCase {
     func testNormalSpeedIsPortraitAndQuick() async throws {
         let source = try await makeSourceVideo()
         let start = Date()
-        let pair = try await LivePhotoMaker.make(from: source, seconds: 3, format: .camera, speed: 1.5, fps: 30)
+        let pair = try await withDeadline(120) { try await LivePhotoMaker.make(from: source, seconds: 3, format: .camera, speed: 1.5, fps: 30) }
         let seconds = Date().timeIntervalSince(start)
         metric("LIVEPHOTO 1.5x made \(Int(pair.size.width))x\(Int(pair.size.height)) in \(String(format: "%.1f", seconds))s")
         XCTAssertEqual(pair.size.width / pair.size.height, 0.75, accuracy: 0.01)

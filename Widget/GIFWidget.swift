@@ -194,6 +194,12 @@ struct GIFProvider: AppIntentTimelineProvider {
                 lines += [
                     "frames \(gif.frames.count)/\(gif.sourceFrameCount), failed \(gif.failedFrames)",
                     "frame px \(Int(gif.pixelSize.width))x\(Int(gif.pixelSize.height)), screen \(Int(FramePlan.screenScale))x",
+                    // scale = frame long side / widget long side. ~1.00 means the content is
+                    // shown at the on-screen size of this slot (so it lines up with the wallpaper).
+                    String(
+                        format: "widgetPx %dx%d, scale %.2f", Int(widgetPixels.width), Int(widgetPixels.height),
+                        max(gif.pixelSize.width, gif.pixelSize.height) / max(max(widgetPixels.width, widgetPixels.height), 1)
+                    ),
                     "plan: \(planLine ?? "n/a")",
                     String(
                         format: "quality %@, %.1f fps over %.2f s", quality.rawValue,

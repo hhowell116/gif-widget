@@ -675,7 +675,12 @@ struct LiveWallpaperDetail: View {
 
     /// The source giving the most output pixels for `format` (4K wide where available).
     private func bestSource(for format: LivePhotoMaker.Format) -> (source: Catalog.VideoSource, size: CGSize?)? {
-        sources
+        // Camera style is portrait and <=1920 px: use the small mobile source (a few MB)
+        // rather than the 4K wide one, so the download is fast and the crop is minimal.
+        if format == .camera, let mobile = sources.first {
+            return (mobile, LivePhotoMaker.expectedSize(width: mobile.videoWidth, height: mobile.videoHeight, format: format))
+        }
+        return sources
             .map { ($0, LivePhotoMaker.expectedSize(width: $0.videoWidth, height: $0.videoHeight, format: format)) }
             .max { ($0.1.map { $0.width * $0.height } ?? 0) < ($1.1.map { $0.width * $0.height } ?? 0) }
     }
