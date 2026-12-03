@@ -3,6 +3,7 @@
 //  GIFWidget
 //
 
+import MediaPlayer
 import SwiftUI
 
 struct ContentView: View {
@@ -22,6 +23,17 @@ struct ContentView: View {
                 .tabItem { Label("About", systemImage: "info.circle") }
         }
         .safeAreaInset(edge: .top, spacing: 0) { NowLoopingBar() }
+        .overlay(alignment: .bottomLeading) {
+            // UI tests only: Now Playing state readable from any tab.
+            if MemoryMonitor.isUITest {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(MPNowPlayingInfoCenter.default().nowPlayingInfo == nil ? "nowplaying none" : "nowplaying set")
+                        .font(.system(size: 8))
+                        .accessibilityIdentifier("test.nowPlaying")
+                }
+                .allowsHitTesting(false)
+            }
+        }
         .environmentObject(store)
         .task { await store.refresh() }
     }

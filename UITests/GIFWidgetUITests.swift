@@ -196,15 +196,13 @@ final class GIFWidgetUITests: XCTestCase {
         let stop = app.buttons["loop.stop"].firstMatch
         XCTAssertTrue(stop.waitForExistence(timeout: 240), "loop did not start")
         shot("loop-running")
-        tab("About")
-        _ = app.staticTexts["about.nowPlayingValue"].firstMatch.waitForExistence(timeout: 3)
-        let nowPlaying = findInAbout("about.nowPlayingValue")
-        XCTAssertTrue(nowPlaying.exists, "Now Playing value not found in About")
+        let nowPlaying = app.staticTexts["test.nowPlaying"].firstMatch
+        XCTAssertTrue(nowPlaying.waitForExistence(timeout: 5), "Now Playing test label not found")
         metric("NOWPLAYING while looping: \(nowPlaying.label)")
         XCTAssertTrue(nowPlaying.label.contains("set"), "Now Playing not set while looping")
         app.buttons["loop.stop"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 2) // the label refreshes every second
-        let text = app.staticTexts["about.nowPlayingValue"].firstMatch.label
+        let text = app.staticTexts["test.nowPlaying"].firstMatch.label
         metric("NOWPLAYING after stop: \(text)")
         XCTAssertTrue(text.contains("none"), "Now Playing still set after Stop: \(text)")
         XCTAssertFalse(app.buttons["loop.stop"].exists)
