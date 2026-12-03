@@ -40,7 +40,9 @@ struct GIFProvider: AppIntentTimelineProvider {
         // The animation runs from the clock-hand effect, so one entry is enough.
         // A clip that failed to download retries in 15 minutes.
         let entry = await makeEntry(for: configuration, in: context, allowNetwork: true)
-        let retry = entry.gif == nil && configuration.gif?.clipID != nil && entry.mode != .rotationTest
+        // A clip or animation code that is not ready yet (download failed, timed out) retries.
+        let needsNetwork = configuration.gif?.clipID != nil || !(configuration.code ?? "").isEmpty
+        let retry = entry.gif == nil && needsNetwork && entry.mode != .rotationTest
         return Timeline(entries: [entry], policy: retry ? .after(.now.addingTimeInterval(15 * 60)) : .never)
     }
 
@@ -50,19 +52,65 @@ struct GIFProvider: AppIntentTimelineProvider {
         let quality = configuration.quality
         var entry = GIFEntry(date: .now, mode: mode)
         entry.blend = configuration.blend
-        let clipID = configuration.gif?.clipID
-        let libraryID = configuration.gif?.libraryID
-        let item = clipID == nil && libraryID == nil ? GIFLibrary.item(id: configuration.gif?.id) : nil
+        let codeText = configuration.code?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let recipe = codeText.isEmpty ? nil : AnimationRecipe(code: codeText)
+        let usesCode = !codeText.isEmpty
+        let clipID = usesCode ? nil : configuration.gif?.clipID
+        let libraryID = usesCode ? nil : configuration.gif?.libraryID
+        let photoID = usesCode ? nil : configuration.gif?.photoID
+        let item = usesCode || clipID != nil || libraryID != nil || photoID != nil
+            ? nil : GIFLibrary.item(id: configuration.gif?.id)
         entry.name = item?.displayName ?? configuration.gif?.title ?? ""
 
         // The widget's real pixel size (points x screen scale); the iPhone Duo's
         // unfolded screen has much larger widgets than a normal iPhone.
         let widgetPixels = FramePlan.widgetPixels(points: context.displaySize)
         var planLine: String?
+        let maxFrames = mode == .still ? 1 : Self.maxFrames
+        let targetFPS = mode == .still ? nil : quality.targetFPS
 
         let start = Date()
         var clipLine: String?
-        if let libraryID {
+        if usesCode {
+            if recipe == nil {
+                entry.error = "Animation code not recognised. Copy it again from the app."
+            } else if let recipe, mode != .rotationTest {
+                do {
+                    let (recipeItem, folder) = try await withTimeout(seconds: 25) {
+                        try await RecipeRenderer.prepare(recipe, widgetPixels: widgetPixels, allowNetwork: allowNetwork)
+                    }
+                    let loaded = try LibraryLoader.load(
+                        recipeItem, widgetPixels: widgetPixels, maxFrames: maxFrames,
+                        memoryBudget: Self.memoryBudget, targetFPS: targetFPS, folder: folder
+                    )
+                    entry.gif = loaded.gif
+                    entry.base = loaded.base
+                    entry.name = recipeItem.title
+                    planLine = "code: " + loaded.plan.summary + (loaded.base == nil ? "" : " + full-res base")
+                } catch {
+                    entry.error = "Animation code: \(error.localizedDescription)"
+                }
+            }
+        } else if let photoID {
+            if mode != .rotationTest {
+                if let data = PhotoBridge.data(localIdentifier: photoID) {
+                    let temp = Caches.directory("photo-gifs").appendingPathComponent("current.gif")
+                    do {
+                        try data.write(to: temp, options: .atomic)
+                        let (gif, plan) = try GIFDecoder.decode(
+                            url: temp, widgetPixels: widgetPixels, maxFrames: maxFrames,
+                            memoryBudget: Self.memoryBudget, targetFPS: targetFPS
+                        )
+                        entry.gif = gif
+                        planLine = "photos: " + plan.summary
+                    } catch {
+                        entry.error = error.localizedDescription
+                    }
+                } else {
+                    entry.error = "Can't read it from Photos (\(PhotoBridge.statusLine))"
+                }
+            }
+        } else if let libraryID {
             if mode != .rotationTest {
                 if let libraryItem = LibraryStore.item(id: libraryID) {
                     do {
@@ -123,7 +171,7 @@ struct GIFProvider: AppIntentTimelineProvider {
             } catch {
                 entry.error = error.localizedDescription
             }
-        } else if item == nil && clipID == nil && libraryID == nil {
+        } else if item == nil && clipID == nil && libraryID == nil && photoID == nil && !usesCode {
             entry.error = "no GIFs found in bundle"
         }
 
@@ -140,6 +188,7 @@ struct GIFProvider: AppIntentTimelineProvider {
             ]
             if let clipLine { lines.append(clipLine) }
             lines.append(SharedContainer.statusLine)
+            lines.append(PhotoBridge.statusLine)
             if let gif = entry.gif {
                 lines += [
                     "frames \(gif.frames.count)/\(gif.sourceFrameCount), failed \(gif.failedFrames)",

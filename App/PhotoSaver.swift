@@ -13,16 +13,6 @@ import CoreImage
 import Photos
 import UIKit
 
-enum DuoScreen {
-    /// Inner screen, unfolded (landscape).
-    static let inner = CGSize(width: 2670, height: 1878)
-    /// Outer screen, folded (portrait).
-    static let outer = CGSize(width: 1398, height: 2034)
-
-    static var innerAspect: CGFloat { inner.width / inner.height }
-    static var outerAspect: CGFloat { outer.width / outer.height }
-}
-
 enum PhotoSaver {
     enum SaveError: LocalizedError {
         case notAllowed
@@ -116,28 +106,6 @@ enum PhotoSaver {
     static func centerCrop(_ image: UIImage, to size: CGSize) -> UIImage {
         render(size: size) { _ in
             image.draw(in: fillRect(for: image.size, in: size))
-        }
-    }
-
-    /// One wallpaper for both Duo screens (2670x1878). Wide art is centre-cropped.
-    /// Portrait art is placed whole in the middle, over a blurred, darkened fill of itself,
-    /// so the folded outer screen still shows the art and unfolding reveals the extension.
-    static func duoWallpaper(_ image: UIImage) -> UIImage {
-        let size = DuoScreen.inner
-        let aspect = image.size.width / max(image.size.height, 1)
-        if aspect >= DuoScreen.innerAspect * 0.85 {
-            return centerCrop(image, to: size)
-        }
-        let background = blurred(image, radius: 40)
-        return render(size: size) { context in
-            if let background {
-                background.draw(in: fillRect(for: background.size, in: size))
-            }
-            UIColor.black.withAlphaComponent(0.25).setFill()
-            context.fill(CGRect(origin: .zero, size: size))
-            let height = size.height
-            let width = height * aspect
-            image.draw(in: CGRect(x: (size.width - width) / 2, y: 0, width: width, height: height))
         }
     }
 

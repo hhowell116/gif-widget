@@ -181,9 +181,10 @@ enum LibraryLoader {
     }
 
     static func load(
-        _ item: LibraryItem, widgetPixels: CGSize, maxFrames: Int, memoryBudget: Int, targetFPS: Double? = nil
+        _ item: LibraryItem, widgetPixels: CGSize, maxFrames: Int, memoryBudget: Int, targetFPS: Double? = nil,
+        folder override: URL? = nil
     ) throws -> Loaded {
-        guard let folder = LibraryStore.folder(for: item.id) else { throw LibraryStore.LibraryError.noAppGroup }
+        guard let folder = override ?? LibraryStore.folder(for: item.id) else { throw LibraryStore.LibraryError.noAppGroup }
         switch item.kind {
         case .gif:
             let (gif, plan) = try GIFDecoder.decode(

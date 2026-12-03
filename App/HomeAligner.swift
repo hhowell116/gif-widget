@@ -122,7 +122,12 @@ struct AnimateHomeView: View {
     @State private var dragStart: CGRect?
     @State private var status: String?
     @State private var busy = false
-    @State private var made: [(slot: HomeSlot, title: String)] = []
+    @State private var made: [(slot: HomeSlot, title: String, code: String?)] = []
+    @EnvironmentObject private var store: CatalogStore
+    /// Catalog wallpaper on the screenshotted screen ("" = not from the catalog).
+    @State private var wallpaperID = ""
+    /// The wallpaper was set from the app's square "Save for Duo" image.
+    @State private var usedDuoMaster = true
 
     var body: some View {
         ScrollView {
@@ -153,7 +158,16 @@ struct AnimateHomeView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                     slotList
 
-                    Text("4. Effects").font(.headline)
+                    Text("4. Wallpaper and effects").font(.headline)
+                    Picker("Wallpaper on this screen", selection: $wallpaperID) {
+                        Text("Not from the catalog").tag("")
+                        ForEach(store.catalog.wallpapers) { Text($0.title).tag($0.id) }
+                    }
+                    if !wallpaperID.isEmpty {
+                        Toggle("Set with the app's Save for Duo (square)", isOn: $usedDuoMaster)
+                        Text("With a catalog wallpaper the app gives each widget a code; the widget re-creates the animation itself, so it works even without file sharing.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Toggle("Same effect for all", isOn: $sameEffect)
                     if sameEffect {
                         Picker("Effect", selection: $effect) {
@@ -344,23 +358,38 @@ struct AnimateHomeView: View {
                 failures.append(title)
                 continue
             }
-            do {
-                let item = try EffectRenderer.save(result, title: title)
-                made.append((slot, item.title))
-            } catch {
-                failures.append("\(title): \(error.localizedDescription)")
+            // Code for the widget to re-create it (no file sharing): the slot mapped back
+            // onto the wallpaper as iOS fills the screen with it.
+            var code: String?
+            if let wallpaper = store.wallpaper(id: wallpaperID) {
+                let master = usedDuoMaster
+                    ? CGSize(width: DuoScreen.squareSide, height: DuoScreen.squareSide)
+                    : CGSize(width: wallpaper.width ?? Int(pixelSize.width), height: wallpaper.height ?? Int(pixelSize.height))
+                let masterCrop = DuoMaster.masterRect(forScreenRect: r, screen: pixelSize, master: master)
+                code = AnimationRecipe(
+                    wallpaperID: wallpaper.id, master: usedDuoMaster ? .duoSquare : .original,
+                    effect: chosen, crop: masterCrop
+                ).code
+            }
+            let saved = await AnimationSaver.save(result, title: title)
+            if saved.contains("✓") {
+                made.append((slot, title, code))
+            } else {
+                failures.append("\(title): \(saved)")
+                if code != nil { made.append((slot, title, code)) }
             }
         }
-        status = "Saved \(made.count) to My GIFs ✓" + (failures.isEmpty ? "" : "\nFailed: " + failures.joined(separator: "; "))
+        status = "Done: \(made.count) of \(slots.count)." + (failures.isEmpty ? "" : "\nNot saved: " + failures.joined(separator: "; "))
     }
 
     private var placementSteps: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("5. Place them").font(.headline)
             Text("On the page you screenshotted (\(kind.label)):").font(.footnote)
             ForEach(Array(made.enumerated()), id: \.offset) { index, entry in
-                Text("\(index + 1). Add a \(entry.slot.size.label) GIF Widget, drag it so its top-left is at row \(entry.slot.row + 1), column \(entry.slot.column + 1). Edit Widget: Source \"\(entry.title)\", Blend with wallpaper on.")
+                Text("\(index + 1). Add a \(entry.slot.size.label) GIF Widget, drag it so its top-left is at row \(entry.slot.row + 1), column \(entry.slot.column + 1). Edit Widget: paste its code into Animation code (or Source \"\(entry.title)\"), Blend with wallpaper on.")
                     .font(.footnote)
+                if let code = entry.code { RecipeCodeView(code: code) }
             }
             Text("If a widget looks shifted, re-check the grid on the screenshot and generate again.")
                 .font(.footnote).foregroundStyle(.secondary)

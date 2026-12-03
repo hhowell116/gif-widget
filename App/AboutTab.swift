@@ -25,6 +25,7 @@ struct AboutTab: View {
                     LabeledContent("Version", value: version)
                     LabeledContent("iOS", value: UIDevice.current.systemVersion)
                     Text(SharedContainer.statusLine).font(.caption)
+                    Text(PhotoBridge.statusLine).font(.caption)
                 }
 
                 Section {

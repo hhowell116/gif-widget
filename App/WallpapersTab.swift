@@ -174,16 +174,19 @@ struct WallpaperDetail: View {
                 WideLayoutReader { wide in
                     let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
                     layout {
-                        preview(title: "Unfolded (inner, 2670x1878)", aspect: DuoScreen.innerAspect)
-                        preview(title: "Folded (outer, 1398x2034)", aspect: DuoScreen.outerAspect)
-                            .frame(maxWidth: wide ? 260 : 220)
+                        preview(title: "Unfolded, landscape", aspect: DuoScreen.innerAspect)
+                        HStack(alignment: .top, spacing: 12) {
+                            preview(title: "Unfolded, portrait", aspect: 1 / DuoScreen.innerAspect)
+                            preview(title: "Folded (outer)", aspect: DuoScreen.outerAspect)
+                        }
+                        .frame(maxWidth: wide ? 360 : .infinity)
                     }
                 }
 
                 Button {
                     Task { await save(duo: true) }
                 } label: {
-                    Label("Save for Duo (2670x1878)", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
+                    Label("Save for Duo (square 2670x2670)", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(duo == nil || busy)
@@ -198,7 +201,7 @@ struct WallpaperDetail: View {
 
                 if let image {
                     NavigationLink {
-                        AnimateForWidgetView(image: image, title: item.title)
+                        AnimateForWidgetView(image: image, title: item.title, wallpaperID: item.id)
                     } label: {
                         Label("Animate for widget", systemImage: "sparkles").frame(maxWidth: .infinity)
                     }
@@ -208,7 +211,7 @@ struct WallpaperDetail: View {
                 if let status { Text(status).font(.footnote).multilineTextAlignment(.center) }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("iPhone Duo uses one wallpaper for both screens: unfolded shows all of it, folded shows the middle.")
+                    Text("Save for Duo makes one square picture with the art in the middle, so it fits the folded screen and the unfolded screen held either way. Use it for the Home Screen and the Lock Screen (they can differ).")
                     Text("Settings > Wallpaper > Add New Wallpaper > Photos, pick the saved image. If needed, pinch to adjust the framing once folded and once unfolded.")
                 }
                 .font(.footnote)
@@ -250,7 +253,7 @@ struct WallpaperDetail: View {
                 return
             }
             image = loaded
-            duo = await Task.detached(priority: .userInitiated) { PhotoSaver.duoWallpaper(loaded) }.value
+            duo = await Task.detached(priority: .userInitiated) { DuoMaster.square(loaded, side: DuoScreen.squareSide) }.value
         } catch {
             status = "Download failed: \(error.localizedDescription)"
         }
@@ -261,7 +264,7 @@ struct WallpaperDetail: View {
         busy = true
         defer { busy = false }
         do {
-            let output = isDuo ? (duo ?? PhotoSaver.duoWallpaper(image)) : PhotoSaver.centerCrop(image, to: DuoScreen.outer)
+            let output = isDuo ? (duo ?? DuoMaster.square(image, side: DuoScreen.squareSide)) : PhotoSaver.centerCrop(image, to: DuoScreen.outer)
             let size = try await PhotoSaver.saveImage(output)
             status = "Saved \(Int(size.width))x\(Int(size.height)) to Photos ✓"
         } catch {

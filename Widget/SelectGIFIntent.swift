@@ -6,6 +6,7 @@
 //
 
 import AppIntents
+import Photos
 import WidgetKit
 
 /// A widget source: a bundled GIF (id = file name, unchanged from v0.1 so existing
@@ -17,6 +18,7 @@ struct GIFEntity: AppEntity {
 
     static let clipPrefix = "clip:"
     static let libraryPrefix = "lib:"
+    static let photoPrefix = "photo:"
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Source"
     static var defaultQuery = GIFQuery()
@@ -29,10 +31,16 @@ struct GIFEntity: AppEntity {
         id.hasPrefix(Self.libraryPrefix) ? String(id.dropFirst(Self.libraryPrefix.count)) : nil
     }
 
+    var photoID: String? {
+        id.hasPrefix(Self.photoPrefix) ? String(id.dropFirst(Self.photoPrefix.count)) : nil
+    }
+
     var displayRepresentation: DisplayRepresentation {
         let subtitle: LocalizedStringResource
         if libraryID != nil {
             subtitle = "My GIFs"
+        } else if photoID != nil {
+            subtitle = "My GIFs (Photos album)"
         } else if clipID != nil {
             subtitle = "Clip (downloads on first use)"
         } else {
@@ -49,6 +57,10 @@ struct GIFEntity: AppEntity {
         GIFEntity(id: clipPrefix + clip.id, title: clip.title)
     }
 
+    static func photo(_ asset: PHAsset) -> GIFEntity {
+        GIFEntity(id: photoPrefix + asset.localIdentifier, title: PhotoBridge.title(of: asset))
+    }
+
     static func library(_ item: LibraryItem) -> GIFEntity {
         GIFEntity(id: libraryPrefix + item.id, title: item.title)
     }
@@ -61,6 +73,11 @@ struct GIFQuery: EntityQuery {
         let bundled = GIFLibrary.all
         let library = LibraryStore.all()
         return identifiers.compactMap { id in
+            if id.hasPrefix(GIFEntity.photoPrefix) {
+                let localID = String(id.dropFirst(GIFEntity.photoPrefix.count))
+                let asset = PHAsset.fetchAssets(withLocalIdentifiers: [localID], options: nil).firstObject
+                return asset.map(GIFEntity.photo) ?? GIFEntity(id: id, title: "Photos item")
+            }
             if id.hasPrefix(GIFEntity.libraryPrefix) {
                 let libraryID = String(id.dropFirst(GIFEntity.libraryPrefix.count))
                 return library.first { $0.id == libraryID }.map(GIFEntity.library)
@@ -78,6 +95,7 @@ struct GIFQuery: EntityQuery {
     func suggestedEntities() async throws -> [GIFEntity] {
         let clips = await CatalogClient.fetch(timeout: 8)?.clips ?? []
         return LibraryStore.all().map(GIFEntity.library)
+            + PhotoBridge.assets().map(GIFEntity.photo)
             + GIFLibrary.all.map(GIFEntity.bundled)
             + clips.map(GIFEntity.clip)
     }
@@ -140,6 +158,11 @@ struct SelectGIFIntent: WidgetConfigurationIntent {
 
     /// Edge to edge: the picture is also the widget background, so no frame or
     /// backing colour shows around it and it blends into the wallpaper.
+    /// Wallpaper animation code from the app (works without file sharing): the widget
+    /// re-creates the animation itself. Overrides Source when filled in.
+    @Parameter(title: "Animation code")
+    var code: String?
+
     @Parameter(title: "Blend with wallpaper", default: true)
     var blend: Bool
 

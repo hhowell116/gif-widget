@@ -64,6 +64,9 @@ enum LivePhotoMaker {
         case folded
         /// Wide, within the 1920 px long side known to keep Motion.
         case balanced
+        /// Square: one Live Photo for the folded screen and the unfolded screen held
+        /// either way. Untested whether the Lock Screen keeps Motion for it.
+        case square
 
         var id: String { rawValue }
 
@@ -71,13 +74,14 @@ enum LivePhotoMaker {
             switch self {
             case .sharpDuo, .balanced: return DuoScreen.innerAspect
             case .folded: return DuoScreen.outerAspect
+            case .square: return 1
             }
         }
 
         var maxLongSide: CGFloat {
             switch self {
             case .sharpDuo: return DuoScreen.inner.width // 2670
-            case .folded, .balanced: return 1920
+            case .folded, .balanced, .square: return 1920
             }
         }
 
@@ -86,6 +90,7 @@ enum LivePhotoMaker {
             case .sharpDuo: return "Sharp at Duo size (experimental)"
             case .folded: return "Best when folded (portrait)"
             case .balanced: return "Balanced (wide, max 1920)"
+            case .square: return "Square, all orientations (experimental)"
             }
         }
     }
