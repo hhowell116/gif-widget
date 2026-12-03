@@ -33,6 +33,27 @@ jobs:
           xcodebuild -version
           sw_vers
 
+      - name: Python for model conversion
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache Core ML upscaler
+        id: srcache
+        uses: actions/cache@v4
+        with:
+          path: Models/AnimeSR.mlpackage
+          key: animesr-${{ runner.os }}-${{ hashFiles('tools/convert_sr_model.py') }}
+
+      - name: Convert Real-ESRGAN anime model to Core ML
+        if: steps.srcache.outputs.cache-hit != 'true'
+        # Without the model the app falls back to Lanczos; the verify step reports it.
+        continue-on-error: true
+        run: |
+          python -m pip install --quiet "torch==2.2.2" "numpy==1.26.4" "coremltools==8.0"
+          mkdir -p Models
+          python tools/convert_sr_model.py Models/AnimeSR.mlpackage
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
@@ -86,6 +107,7 @@ jobs:
           test "$(plutil -extract CFBundleShortVersionString raw $APP/Info.plist)" != "1.0"
           if find $APP -name "*.entitlements" -o -name "*.xcent" | grep -q .; then echo "unexpected entitlements"; exit 1; fi
           echo "Bundled GIFs:"; grep "appex/gifs/" ipa-contents.txt | awk '{print $NF}'
+          if grep -q "AnimeSR.mlmodelc" ipa-contents.txt; then echo "AI upscaler: AnimeSR.mlmodelc bundled"; else echo "::warning::AI upscaler model missing (Lanczos fallback)"; fi
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

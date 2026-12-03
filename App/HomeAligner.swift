@@ -127,7 +127,7 @@ struct AnimateHomeView: View {
     /// Catalog wallpaper on the screenshotted screen ("" = not from the catalog).
     @State private var wallpaperID = ""
     /// How the wallpaper was saved with the app (Fill square, per screen, or Fit).
-    @State private var savedAs: DuoSaveMode = .fill
+    @State private var savedAs: DuoSaveMode = .square
 
     var body: some View {
         ScrollView {
@@ -389,10 +389,9 @@ struct AnimateHomeView: View {
             let square = CGSize(width: DuoScreen.squareSide, height: DuoScreen.squareSide)
             let crop = DuoMaster.masterRect(forScreenRect: slot, screen: screen, master: square)
             return AnimationRecipe(wallpaperID: wallpaper.id, master: .duoSquare, effect: effect, crop: crop).code
-        case .fill, .perScreen:
+        case .square, .innerLandscape, .innerPortrait, .outer:
             // The saved image is a cover crop of the original around the focal point.
-            let aspect = savedAs == .fill ? 1 : screen.width / screen.height
-            let saved = DuoMaster.coverRect(source: original, aspect: aspect, focal: focal(for: wallpaper.id))
+            let saved = DuoMaster.coverRect(source: original, aspect: savedAs.aspect, focal: focal(for: wallpaper.id))
             let inSaved = DuoMaster.masterRect(forScreenRect: slot, screen: screen, master: saved.size)
             let crop = CGRect(
                 x: (saved.minX + inSaved.minX * saved.width) / original.width,

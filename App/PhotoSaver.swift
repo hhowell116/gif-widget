@@ -10,8 +10,10 @@
 //
 
 import CoreImage
+import ImageIO
 import Photos
 import UIKit
+import UniformTypeIdentifiers
 
 enum PhotoSaver {
     enum SaveError: LocalizedError {
@@ -35,11 +37,33 @@ enum PhotoSaver {
     @discardableResult
     static func saveImage(_ image: UIImage) async throws -> CGSize {
         try await ensureAddAccess()
-        guard let data = image.jpegData(compressionQuality: 0.92), let cg = image.cgImage else { throw SaveError.encodeFailed }
+        guard let cg = image.cgImage else { throw SaveError.encodeFailed }
+        // HEIC at 0.95 (keeps the colour profile, e.g. Display P3); JPEG 0.95 if HEIC fails.
+        let (data, type) = try encode(cg)
         try await PHPhotoLibrary.shared().performChanges {
-            PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
+            let options = PHAssetResourceCreationOptions()
+            options.uniformTypeIdentifier = type.identifier
+            PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: options)
         }
         return CGSize(width: cg.width, height: cg.height)
+    }
+
+    private static func encode(_ image: CGImage) throws -> (Data, UTType) {
+        for type in [UTType.heic, UTType.jpeg] {
+            let data = NSMutableData()
+            guard let dest = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { continue }
+            CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary)
+            if CGImageDestinationFinalize(dest) { return (data as Data, type) }
+        }
+        throw SaveError.encodeFailed
+    }
+
+    /// Saves an image file as is (no re-encoding).
+    static func saveImageFile(_ url: URL) async throws {
+        try await ensureAddAccess()
+        try await PHPhotoLibrary.shared().performChanges {
+            PHAssetCreationRequest.forAsset().addResource(with: .photo, fileURL: url, options: nil)
+        }
     }
 
     /// Saves a plain video (for converting in another app such as intoLive).

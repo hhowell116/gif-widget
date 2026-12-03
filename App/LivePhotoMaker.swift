@@ -119,7 +119,8 @@ enum LivePhotoMaker {
     /// source is sped up to compensate. The movie is 60 fps when the source supplies
     /// enough frames at that speed (e.g. 30 fps x 2), else 30 fps. `fps` overrides.
     static func make(
-        from source: URL, seconds: Double, format: Format, speed: Double = 1, fps forcedFPS: Int32? = nil
+        from source: URL, seconds: Double, format: Format, speed: Double = 1, fps forcedFPS: Int32? = nil,
+        enhanceStill: Bool = false
     ) async throws -> Pair {
         let aspect = format.aspect
         let asset = AVURLAsset(url: source)
@@ -168,7 +169,8 @@ enum LivePhotoMaker {
             renderSize: renderSize, stillTime: stillTime, id: id, to: videoURL
         )
         let photoURL = try await writeStill(
-            composition: composition, videoComposition: videoComposition, at: stillTime, id: id, in: dir
+            composition: composition, videoComposition: videoComposition, at: stillTime, id: id, in: dir,
+            enhanceTo: enhanceStill ? format.maxLongSide : nil
         )
         return Pair(photo: photoURL, video: videoURL, size: renderSize, stillSeconds: stillTime.seconds, fps: fps)
     }
@@ -394,20 +396,30 @@ enum LivePhotoMaker {
         videoComposition: AVVideoComposition,
         at time: CMTime,
         id: String,
-        in dir: URL
+        in dir: URL,
+        enhanceTo longSide: CGFloat? = nil
     ) async throws -> URL {
         let generator = AVAssetImageGenerator(asset: composition)
         generator.videoComposition = videoComposition
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
-        let image = try await generator.image(at: time).image
+        var image = try await generator.image(at: time).image
+        // Key photo: AI-upscale a small source to the format's size (the Lock Screen accepts
+        // a still larger than the movie when it shows the same frame).
+        if let longSide, CGFloat(max(image.width, image.height)) < longSide * 0.95 {
+            let scale = longSide / CGFloat(max(image.width, image.height))
+            let target = CGSize(width: (CGFloat(image.width) * scale).rounded(), height: (CGFloat(image.height) * scale).rounded())
+            if let enhanced = Upscaler.resize(UIImage(cgImage: image), to: target, enhance: true).0.cgImage {
+                image = enhanced
+            }
+        }
 
         for (type, ext) in [(UTType.heic, "heic"), (UTType.jpeg, "jpg")] {
             let url = dir.appendingPathComponent("\(id).\(ext)")
             guard let dest = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else { continue }
             let properties: [CFString: Any] = [
                 kCGImagePropertyMakerAppleDictionary: ["17": id],
-                kCGImageDestinationLossyCompressionQuality: 0.92,
+                kCGImageDestinationLossyCompressionQuality: 0.95,
             ]
             CGImageDestinationAddImage(dest, image, properties as CFDictionary)
             if CGImageDestinationFinalize(dest) { return url }

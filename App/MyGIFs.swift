@@ -7,6 +7,7 @@
 //
 
 import AVFoundation
+import Photos
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -15,6 +16,7 @@ import WidgetKit
 @MainActor
 final class MyGIFsModel: ObservableObject {
     @Published var items: [LibraryItem] = []
+    @Published var photoAssets: [PHAsset] = []
     @Published var status: String?
     @Published var busy = false
 
@@ -22,6 +24,7 @@ final class MyGIFsModel: ObservableObject {
 
     func reload() {
         items = LibraryStore.all()
+        photoAssets = PhotoBridge.assets()
     }
 
     func delete(_ item: LibraryItem) {
@@ -153,11 +156,64 @@ enum VideoImporter {
     }
 }
 
+/// One row of My GIFs: an App Group item or a GIF in the Photos album.
+enum MyGIFRow: Identifiable, Hashable {
+    case library(LibraryItem)
+    case photo(PHAsset)
+
+    var id: String {
+        switch self {
+        case .library(let item): return "lib:" + item.id
+        case .photo(let asset): return "photo:" + asset.localIdentifier
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .library(let item): return item.title
+        case .photo(let asset): return PhotoBridge.title(of: asset)
+        }
+    }
+}
+
+extension MyGIFsModel {
+    var rows: [MyGIFRow] {
+        items.map(MyGIFRow.library) + photoAssets.map(MyGIFRow.photo)
+    }
+
+    /// Deletes everywhere it is stored: the App Group folder, the Photos album (iOS asks
+    /// to confirm), and this app's caches; then widgets reload (deleted items show a
+    /// message instead of the animation).
+    func delete(_ ids: Set<String>) async {
+        var photoIDs: [String] = []
+        for id in ids {
+            if id.hasPrefix("lib:") {
+                LibraryStore.delete(id: String(id.dropFirst(4)))
+            } else if id.hasPrefix("photo:") {
+                photoIDs.append(String(id.dropFirst(6)))
+            }
+        }
+        do {
+            try await PhotoBridge.delete(localIdentifiers: photoIDs)
+            status = "Deleted \(ids.count) item\(ids.count == 1 ? "" : "s")."
+        } catch {
+            status = "Photos items not deleted: \(error.localizedDescription)"
+        }
+        CacheMaintenance.clear(["photo-gifs", "recipes"])
+        _ = CacheMaintenance.requestWidgetClear()
+        reload()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+}
+
 /// Section for the Widgets tab.
 struct MyGIFsSection: View {
     @StateObject private var model = MyGIFsModel()
     @State private var pickerItem: PhotosPickerItem?
     @State private var showFiles = false
+    @State private var selecting = false
+    @State private var selected = Set<String>()
+    @State private var confirmDeleteAll = false
 
     var body: some View {
         Section {
@@ -181,26 +237,70 @@ struct MyGIFsSection: View {
             if model.busy { ProgressView() }
             if let status = model.status { Text(status).font(.footnote) }
 
-            ForEach(model.items) { item in
+            if !model.rows.isEmpty {
+                HStack {
+                    Button(selecting ? "Done" : "Select") {
+                        selecting.toggle()
+                        selected = []
+                    }
+                    Spacer()
+                    if selecting {
+                        Button("Delete \(selected.count)", role: .destructive) {
+                            Task {
+                                await model.delete(selected)
+                                selected = []
+                                selecting = false
+                            }
+                        }
+                        .disabled(selected.isEmpty)
+                    } else {
+                        Button("Delete all", role: .destructive) { confirmDeleteAll = true }
+                    }
+                }
+                .buttonStyle(.borderless)
+                .font(.subheadline)
+            }
+
+            ForEach(model.rows) { row in
                 HStack(spacing: 14) {
-                    LibraryThumbnail(item: item)
+                    if selecting {
+                        Image(systemName: selected.contains(row.id) ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(.tint)
+                    }
+                    RowThumbnail(row: row)
                         .frame(width: 64, height: 64)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.title)
-                        Text(kindLabel(item.kind)).font(.caption).foregroundStyle(.secondary)
+                        Text(row.title)
+                        Text(kindLabel(row)).font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    guard selecting else { return }
+                    if selected.contains(row.id) { selected.remove(row.id) } else { selected.insert(row.id) }
+                }
                 .swipeActions {
-                    Button(role: .destructive) { model.delete(item) } label: { Label("Delete", systemImage: "trash") }
+                    Button(role: .destructive) {
+                        Task { await model.delete([row.id]) }
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
                 }
             }
         } header: {
-            Text("My GIFs (\(model.items.count))")
+            Text("My GIFs (\(model.rows.count))")
         } footer: {
             Text("Pick these in the widget: Edit Widget > Source. Make wallpaper animations in Home > a wallpaper > Animate for widget.")
         }
         .onAppear { model.reload() }
+        .confirmationDialog("Delete all My GIFs?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
+            Button("Delete all \(model.rows.count)", role: .destructive) {
+                Task { await model.delete(Set(model.rows.map(\.id))) }
+            }
+        } message: {
+            Text("Removes them from the app, the shared folder and the GIF Widget album in Photos. Widgets using them will show a message until you pick something else.")
+        }
         .onChange(of: pickerItem) { newItem in
             guard let newItem else { return }
             Task {
@@ -220,14 +320,49 @@ struct MyGIFsSection: View {
         }
     }
 
-    private func kindLabel(_ kind: LibraryItem.Kind) -> String {
-        switch kind {
-        case .gif: return "GIF"
-        case .frames: return "Video frames"
-        case .overlay: return "Wallpaper animation"
+    private func kindLabel(_ row: MyGIFRow) -> String {
+        switch row {
+        case .photo: return "GIF in Photos album"
+        case .library(let item):
+            switch item.kind {
+            case .gif: return "GIF"
+            case .frames: return "Video frames"
+            case .overlay: return "Wallpaper animation"
+            }
         }
     }
 }
+
+private struct RowThumbnail: View {
+    let row: MyGIFRow
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Color.secondary.opacity(0.2)
+            }
+        }
+        .task {
+            switch row {
+            case .library(let item):
+                image = LibraryStore.thumbnail(for: item)
+            case .photo(let asset):
+                let options = PHImageRequestOptions()
+                options.deliveryMode = .opportunistic
+                options.isNetworkAccessAllowed = true
+                PHImageManager.default().requestImage(
+                    for: asset, targetSize: CGSize(width: 192, height: 192), contentMode: .aspectFill, options: options
+                ) { result, _ in
+                    if let result { image = result }
+                }
+            }
+        }
+    }
+}
+
 
 private struct LibraryThumbnail: View {
     let item: LibraryItem
@@ -248,6 +383,30 @@ private struct LibraryThumbnail: View {
 /// Saves a rendered animation where the widget can reach it: My GIFs (App Group) when
 /// available, else the GIF Widget album in Photos. Returns a status line.
 enum AnimationSaver {
+    /// Several variants of one animation (one per screen/orientation; `size` is the
+    /// widget's pixel size there). Without an App Group only the first is saved.
+    static func saveVariants(_ variants: [(CGSize, EffectRenderer.Result)], title: String) async -> String {
+        guard let first = variants.first else { return "Nothing to save." }
+        if variants.count == 1 || SharedContainer.resolved == nil {
+            return await save(first.1, title: title)
+        }
+        do {
+            let (item, folder) = try LibraryStore.create(
+                title: title, kind: first.1.isOverlay ? .overlay : .frames,
+                frameDuration: EffectRenderer.frameDuration(of: first.1)
+            )
+            for (size, result) in variants {
+                let dir = folder.appendingPathComponent("variant-\(Int(size.width))x\(Int(size.height))", isDirectory: true)
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                try EffectRenderer.write(result, to: dir)
+            }
+            WidgetCenter.shared.reloadAllTimelines()
+            return "Saved \"\(item.title)\" to My GIFs ✓ (\(variants.count) screen variants)"
+        } catch {
+            return "Save failed: \(error.localizedDescription)"
+        }
+    }
+
     static func save(_ result: EffectRenderer.Result, title: String) async -> String {
         if SharedContainer.resolved != nil {
             do {

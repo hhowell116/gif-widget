@@ -13,3 +13,6 @@ ipa-contents.txt
 .DS_Store
 xcuserdata/
 .swiftpm/
+
+# Core ML model generated in CI
+Models/

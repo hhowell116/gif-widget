@@ -165,7 +165,7 @@ enum EffectRenderer {
 
     private static func frac(_ v: Double) -> Double { v - v.rounded(.down) }
 
-    private static func overlayFrame(effect: WallpaperEffect, size: CGSize, t: Double) -> UIImage {
+    static func overlayFrame(effect: WallpaperEffect, size: CGSize, t: Double) -> UIImage {
         let w = size.width, h = size.height
         let unit = max(w, h) / 400 // 1 at 400 px
         return draw(size: size, opaque: false) { ctx in
@@ -250,7 +250,7 @@ enum EffectRenderer {
 
     private static let ciContext = CIContext()
 
-    private static func fullFrame(effect: WallpaperEffect, base: UIImage, size: CGSize, t: Double) -> UIImage {
+    static func fullFrame(effect: WallpaperEffect, base: UIImage, size: CGSize, t: Double) -> UIImage {
         switch effect {
         case .drift:
             // Zoomed in 8 %, the view travels a small circle once per loop.

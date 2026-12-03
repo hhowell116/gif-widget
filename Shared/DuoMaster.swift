@@ -72,6 +72,56 @@ enum DuoMaster {
         }
     }
 
+    /// The source region shown at `zoom` (1 = cover crop; below 1 shows more of the art,
+    /// the rect then extends past the image and the rest is filled by `zoomed`).
+    static func zoomRect(source: CGSize, aspect: CGFloat, focal: CGPoint, zoom: CGFloat) -> CGRect {
+        let cover = coverRect(source: source, aspect: aspect, focal: focal)
+        guard zoom < 0.999 else { return cover }
+        let size = CGSize(width: cover.width / zoom, height: cover.height / zoom)
+        return CGRect(x: cover.midX - size.width / 2, y: cover.midY - size.height / 2, width: size.width, height: size.height)
+    }
+
+    /// Renders `region` of `image` into `size`. Where the region extends past the image,
+    /// a blurred, darkened, edge-extended copy of the art fills in, with a soft vignette,
+    /// so it reads as atmosphere rather than bars. `art` draws the sharp part (lets the
+    /// caller pass an upscaled crop).
+    static func zoomed(_ image: UIImage, region: CGRect, size: CGSize, art: UIImage? = nil) -> UIImage {
+        let scale = size.width / region.width
+        let inside = region.intersection(CGRect(origin: .zero, size: image.size))
+        let extends = inside.width < region.width - 1 || inside.height < region.height - 1
+        let background = extends ? blurred(image) : nil
+        return render(size: size) { context in
+            if let background {
+                background.draw(in: fillRect(for: background.size, in: size))
+                UIColor.black.withAlphaComponent(0.3).setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+            }
+            let dest = CGRect(
+                x: (inside.minX - region.minX) * scale, y: (inside.minY - region.minY) * scale,
+                width: inside.width * scale, height: inside.height * scale
+            )
+            if let art {
+                art.draw(in: dest)
+            } else {
+                image.draw(in: CGRect(
+                    x: -region.minX * scale, y: -region.minY * scale,
+                    width: image.size.width * scale, height: image.size.height * scale
+                ))
+            }
+            if extends {
+                // Feather the art's edges into the fill and darken the corners slightly.
+                let colours = [UIColor.clear.cgColor, UIColor.black.withAlphaComponent(0.35).cgColor] as CFArray
+                if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colours, locations: [0.55, 1]) {
+                    let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                    context.cgContext.drawRadialGradient(
+                        gradient, startCenter: center, startRadius: 0, endCenter: center,
+                        endRadius: hypot(size.width, size.height) / 2, options: []
+                    )
+                }
+            }
+        }
+    }
+
     /// The part of a wallpaper (`master` pixel size) that iOS shows on a screen of
     /// `screen` pixels when it fills the screen with a centred crop. Returns the
     /// master region (normalised 0...1) under `screenRect` (normalised on the screen).

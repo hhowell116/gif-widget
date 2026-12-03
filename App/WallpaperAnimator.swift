@@ -140,7 +140,13 @@ struct AnimateForWidgetView: View {
         let image = image, effect = effect, size = size
         let result: EffectRenderer.Result? = await Task.detached(priority: .userInitiated) {
             guard let cg = image.cgImage?.cropping(to: rect.integral) else { return nil }
-            return EffectRenderer.render(crop: UIImage(cgImage: cg), effect: effect, widget: size, preview: !save)
+            var crop = UIImage(cgImage: cg)
+            // Small region of the wallpaper: AI-upscale it to the widget's pixels first.
+            let target = size.pixels
+            if save, crop.size.width < target.width * 0.95 {
+                crop = Upscaler.resize(crop, to: CGSize(width: target.width.rounded(), height: (target.width / crop.size.width * crop.size.height).rounded()), enhance: true).0
+            }
+            return EffectRenderer.render(crop: crop, effect: effect, widget: size, preview: !save)
         }.value
         guard let result else {
             status = "Could not crop the image."

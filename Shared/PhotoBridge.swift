@@ -119,3 +119,15 @@ enum PhotoBridge {
         return CGImageDestinationFinalize(dest) ? data as Data : nil
     }
 }
+
+extension PhotoBridge {
+    /// Deletes album assets from the library (iOS asks the user to confirm).
+    static func delete(localIdentifiers: [String]) async throws {
+        guard !localIdentifiers.isEmpty else { return }
+        let assets = PHAsset.fetchAssets(withLocalIdentifiers: localIdentifiers, options: nil)
+        guard assets.count > 0 else { return }
+        try await PHPhotoLibrary.shared().performChanges {
+            PHAssetChangeRequest.deleteAssets(assets)
+        }
+    }
+}

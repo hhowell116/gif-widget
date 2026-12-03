@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.8.1"
-    CURRENT_PROJECT_VERSION: "16"
+    MARKETING_VERSION: "0.9.0"
+    CURRENT_PROJECT_VERSION: "17"
     TARGETED_DEVICE_FAMILY: "1"
     # Unsigned build; Sideloadly signs with your Apple ID.
     CODE_SIGN_STYLE: Manual
@@ -32,6 +32,9 @@ targets:
     sources:
       - App
       - Shared
+      # Core ML upscaler, generated in CI by tools/convert_sr_model.py (not committed)
+      - path: Models
+        optional: true
       - path: gifs
         type: folder
         buildPhase: resources

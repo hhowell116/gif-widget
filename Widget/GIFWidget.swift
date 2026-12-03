@@ -37,6 +37,7 @@ struct GIFProvider: AppIntentTimelineProvider {
     }
 
     func timeline(for configuration: SelectGIFIntent, in context: Context) async -> Timeline<GIFEntry> {
+        CacheMaintenance.runInWidget()
         // The animation runs from the clock-hand effect, so one entry is enough.
         // A clip that failed to download retries in 15 minutes.
         let entry = await makeEntry(for: configuration, in: context, allowNetwork: true)
@@ -375,6 +376,7 @@ struct GIFWidgetBundle: WidgetBundle {
     var body: some Widget {
         GIFWidget()
         TestWidget()
+        CalibrationWidget()
     }
 }
 

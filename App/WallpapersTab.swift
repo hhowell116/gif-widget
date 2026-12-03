@@ -167,12 +167,14 @@ struct WallpaperPager: View {
     }
 }
 
-/// How a still wallpaper is saved for the iPhone Duo.
+/// What a still Home wallpaper is optimised for on the iPhone Duo. iOS uses one Home
+/// wallpaper and centre-crops it per screen, so a square covers every orientation but
+/// needs the most source pixels; a single-screen image is sharpest on that screen.
 enum DuoSaveMode: String, CaseIterable, Identifiable {
-    /// One square image that covers every screen (crops, never pads), around the focal point.
-    case fill
-    /// Separate images for outer, inner portrait and inner landscape.
-    case perScreen
+    case square
+    case innerLandscape
+    case innerPortrait
+    case outer
     /// Whole art on a blurred fill (shows as side bars on the device).
     case fit
 
@@ -180,11 +182,26 @@ enum DuoSaveMode: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .fill: return "Fill (recommended)"
-        case .perScreen: return "Separate per screen"
+        case .square: return "All orientations (square)"
+        case .innerLandscape: return "Unfolded landscape"
+        case .innerPortrait: return "Unfolded portrait"
+        case .outer: return "Folded"
         case .fit: return "Fit (blur sides)"
         }
     }
+
+    var size: CGSize {
+        switch self {
+        case .square, .fit: return CGSize(width: DuoScreen.squareSide, height: DuoScreen.squareSide)
+        case .innerLandscape: return DuoScreen.inner
+        case .innerPortrait: return DuoScreen.innerPortrait
+        case .outer: return DuoScreen.outer
+        }
+    }
+
+    var aspect: CGFloat { size.width / size.height }
+
+    static func defaultMode(isWide: Bool) -> DuoSaveMode { isWide ? .innerLandscape : .outer }
 
     /// Remembered per wallpaper so "Animate my Home Screen" maps slots onto the same image.
     static func saved(for id: String) -> (mode: DuoSaveMode, focal: CGPoint)? {
@@ -202,19 +219,17 @@ enum DuoSaveMode: String, CaseIterable, Identifiable {
     }
 }
 
-/// The three Duo screens a Home wallpaper has to cover.
+/// The three Duo screens, for previews.
 enum DuoTarget: CaseIterable {
     case outer, innerPortrait, innerLandscape
 
-    var size: CGSize {
+    var aspect: CGFloat {
         switch self {
-        case .outer: return DuoScreen.outer
-        case .innerPortrait: return DuoScreen.innerPortrait
-        case .innerLandscape: return DuoScreen.inner
+        case .outer: return DuoScreen.outerAspect
+        case .innerPortrait: return 1 / DuoScreen.innerAspect
+        case .innerLandscape: return DuoScreen.innerAspect
         }
     }
-
-    var aspect: CGFloat { size.width / size.height }
 
     var label: String {
         switch self {
@@ -244,18 +259,39 @@ struct WallpaperDetail: View {
     @State private var image: UIImage?
     @State private var preview: UIImage?
     @State private var focal = CGPoint(x: 0.5, y: 0.5)
-    @State private var mode: DuoSaveMode = .fill
+    @State private var mode: DuoSaveMode = .outer
+    @State private var enhance = true
+    /// 1 = fill; lower shows more of the art (Hayden prefers zoomed out).
+    @State private var zoom: Double = 1
     @State private var status: String?
     @State private var busy = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                if !item.isDuo {
-                    Text("Portrait art: best on the folded screen and unfolded portrait. Fill crops it for unfolded landscape; drag the dot to keep the character in frame.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                Group {
+                    if let image {
+                        Image(uiImage: image).resizable().scaledToFit()
+                    } else {
+                        RemoteImage(url: item.thumbURL ?? item.imageURL, contentMode: .fit)
+                    }
                 }
+                .frame(maxHeight: 420)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
+                Button {
+                    Task { await saveFull() }
+                } label: {
+                    Label("Save to Photos", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(image == nil || busy)
+                Text("Saves the whole picture at full quality, AI-enlarged if needed so it stays sharp on every Duo screen. Frame it in Settings > Wallpaper (pinch to zoom out, or Extend).")
+                    .font(.caption).foregroundStyle(.secondary)
+
+                DisclosureGroup("Advanced: crop for one screen") {
+                VStack(spacing: 16) {
                 focalPicker
 
                 WideLayoutReader { wide in
@@ -269,18 +305,64 @@ struct WallpaperDetail: View {
                     }
                 }
 
-                Picker("Save as", selection: $mode) {
-                    ForEach(DuoSaveMode.allCases) { Text($0.label).tag($0) }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Optimize for").font(.subheadline.bold()).padding(.bottom, 4)
+                    ForEach(DuoSaveMode.allCases) { option in
+                        Button {
+                            mode = option
+                        } label: {
+                            HStack(alignment: .firstTextBaseline) {
+                                Image(systemName: mode == option ? "largecircle.fill.circle" : "circle")
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(option.label)
+                                    Text(sharpness(for: option)).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                            .padding(.vertical, 5)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .pickerStyle(.segmented)
+                .font(.subheadline)
+
+                if mode != .fit {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text("Zoom \(Int(zoom * 100))%")
+                            Slider(value: $zoom, in: 0.6 ... 1, step: 0.05) { editing in
+                                if !editing { renderPreview() }
+                            }
+                        }
+                        Text("100% fills the screen. Lower shows more of the art; the edges become a soft blurred extension. (iOS's wallpaper editor may also offer Extend for photos that don't fit.)")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .font(.subheadline)
+                }
+
+                Toggle(isOn: $enhance) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Enhance (AI upscale)")
+                        Text(Upscaler.isAvailable
+                             ? "Real-ESRGAN anime model, used when the picture needs enlarging"
+                             : "Model not in this build: Lanczos scaling instead")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
 
                 Button {
                     Task { await save() }
                 } label: {
-                    Label(saveLabel, systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
+                    Label("Save \(Int(mode.size.width))x\(Int(mode.size.height))", systemImage: "square.and.arrow.down")
+                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.bordered)
                 .disabled(image == nil || busy)
+                }
+                .padding(.top, 8)
+                }
+                if busy { ProgressView() }
 
                 if let image {
                     NavigationLink {
@@ -294,15 +376,10 @@ struct WallpaperDetail: View {
                 if let status { Text(status).font(.footnote).multilineTextAlignment(.center) }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    switch mode {
-                    case .fill:
-                        Text("Fill saves one square image that covers every screen with no bars; each screen shows the part around the dot. Use it for the Home Screen and/or Lock Screen.")
-                    case .perScreen:
-                        Text("Saves three images. iOS uses one Home wallpaper for all screens, so pick the one for how you mostly hold the phone, or set it again after unfolding.")
-                    case .fit:
-                        Text("Fit keeps the whole picture and fills the rest with a blur, which shows as side bars on the Duo.")
-                    }
-                    Text("Settings > Wallpaper > Customize (Home Screen) > Photo, choose the saved image.")
+                    Text(item.isDuo
+                         ? "Wide art: Unfolded landscape uses it directly and is the sharpest when unfolded."
+                         : "Portrait art: best Folded or Unfolded portrait. Landscape and square crop more of it.")
+                    Text("iOS uses one Home wallpaper for every screen and crops it to fit each. Settings > Wallpaper > Customize (Home Screen) > Photo, choose the saved image.")
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -318,12 +395,17 @@ struct WallpaperDetail: View {
         .onChange(of: mode) { _ in renderPreview() }
     }
 
-    private var saveLabel: String {
-        switch mode {
-        case .fill: return "Save for Duo (square, fills every screen)"
-        case .perScreen: return "Save 3 images (one per screen)"
-        case .fit: return "Save for Duo (fit, blurred sides)"
+    /// Source pixels in the crop vs the saved size.
+    private func sharpness(for option: DuoSaveMode) -> String {
+        guard let image else { return "" }
+        if option == .fit {
+            let target = DuoMaster.fitRect(for: image.size, in: option.size).size
+            return Upscaler.sharpnessLabel(source: image.size, target: target, enhance: enhance)
         }
+        let region = DuoMaster.zoomRect(source: image.size, aspect: option.aspect, focal: focal, zoom: CGFloat(zoom))
+        let target = CGSize(width: option.size.width, height: option.size.height)
+        // Pixels per output pixel of the region (the part inside the art is what counts).
+        return Upscaler.sharpnessLabel(source: region.size, target: target, enhance: enhance)
     }
 
     /// The whole picture with a draggable dot for the subject.
@@ -362,14 +444,14 @@ struct WallpaperDetail: View {
         }
     }
 
-    /// What one screen shows with the current mode.
+    /// What one screen shows: iOS centre-crops the saved image to the screen.
     private func screenPreview(_ target: DuoTarget) -> some View {
         VStack(spacing: 4) {
             Color.clear
                 .aspectRatio(target.aspect, contentMode: .fit)
                 .overlay {
-                    if let picture = previewImage(for: target) {
-                        Image(uiImage: picture).resizable().scaledToFill()
+                    if let preview {
+                        Image(uiImage: preview).resizable().scaledToFill()
                     } else {
                         Color.secondary.opacity(0.2)
                     }
@@ -379,31 +461,18 @@ struct WallpaperDetail: View {
         }
     }
 
-    private func previewImage(for target: DuoTarget) -> UIImage? {
-        guard let preview else { return nil }
-        switch mode {
-        case .perScreen:
-            return image.map { DuoMaster.cover($0, aspect: target.aspect, focal: focal, maxSize: CGSize(width: 600, height: 600)) }
-        case .fill, .fit:
-            // iOS fills each screen with the centre of the square.
-            return preview
-        }
-    }
-
     private func renderPreview() {
         guard let image else { return }
         let small = DuoMaster.render(size: CGSize(width: 900, height: 900 * image.size.height / image.size.width)) { ctx in
             image.draw(in: ctx.format.bounds)
         }
-        preview = master(from: small, side: 900)
-    }
-
-    private func master(from image: UIImage, side: CGFloat) -> UIImage {
-        switch mode {
-        case .fit:
-            return DuoMaster.square(image, side: side)
-        case .fill, .perScreen:
-            return DuoMaster.cover(image, aspect: 1, focal: focal, maxSize: CGSize(width: side, height: side))
+        let side: CGFloat = 900
+        let size = CGSize(width: side, height: side / mode.aspect)
+        if mode == .fit {
+            preview = DuoMaster.square(small, side: side)
+        } else {
+            let region = DuoMaster.zoomRect(source: small.size, aspect: mode.aspect, focal: focal, zoom: CGFloat(zoom))
+            preview = DuoMaster.zoomed(small, region: region, size: size)
         }
     }
 
@@ -418,9 +487,13 @@ struct WallpaperDetail: View {
             image = loaded
             if let saved = DuoSaveMode.saved(for: item.id) {
                 mode = saved.mode
+                if let savedZoom = UserDefaults.standard.object(forKey: "duoZoom.\(item.id)") as? Double { zoom = savedZoom }
                 focal = saved.focal
-            } else if let subject = await Task.detached(priority: .userInitiated, operation: { Subject.center(of: loaded) }).value {
-                focal = subject
+            } else {
+                mode = .defaultMode(isWide: item.isDuo || loaded.size.width > loaded.size.height * 1.2)
+                if let subject = await Task.detached(priority: .userInitiated, operation: { Subject.center(of: loaded) }).value {
+                    focal = subject
+                }
             }
             renderPreview()
         } catch {
@@ -428,36 +501,65 @@ struct WallpaperDetail: View {
         }
     }
 
-    private func save() async {
+    /// The whole art, uncropped. Already big enough (short side >= 2670): the downloaded
+    /// file is saved as is (no re-encoding). Smaller: AI-enlarged to a 2670 short side
+    /// and saved as HEIC 0.95.
+    private func saveFull() async {
         guard let image else { return }
         busy = true
         defer { busy = false }
+        let shortSide = min(image.size.width, image.size.height)
+        let need = DuoScreen.squareSide / shortSide
         do {
-            var sizes: [String] = []
-            switch mode {
-            case .fill:
-                // Never upscaled: the square is as big as the art allows, up to 2670.
-                let output = DuoMaster.cover(image, aspect: 1, focal: focal,
-                                             maxSize: CGSize(width: DuoScreen.squareSide, height: DuoScreen.squareSide))
-                sizes.append(sizeText(try await PhotoSaver.saveImage(output)))
-            case .perScreen:
-                for target in DuoTarget.allCases {
-                    let output = DuoMaster.cover(image, aspect: target.aspect, focal: focal, maxSize: target.size)
-                    sizes.append("\(target.label) " + sizeText(try await PhotoSaver.saveImage(output)))
-                }
-            case .fit:
-                let output = DuoMaster.square(image, side: DuoScreen.squareSide)
-                sizes.append(sizeText(try await PhotoSaver.saveImage(output)))
+            if need <= 1.02 {
+                let file = try await Caches.download(item.imageURL, into: "wallpapers", fallbackExtension: "jpg")
+                try await PhotoSaver.saveImageFile(file)
+                status = "Saved the original \(Int(image.size.width))x\(Int(image.size.height)) to Photos ✓"
+                return
             }
-            mode.remember(for: item.id, focal: focal)
-            status = "Saved " + sizes.joined(separator: ", ") + " to Photos ✓"
+            status = "Enlarging \(String(format: "%.2fx", need))..."
+            let target = CGSize(width: (image.size.width * need).rounded(), height: (image.size.height * need).rounded())
+            let (output, method) = await Task.detached(priority: .userInitiated) {
+                Upscaler.resize(image, to: target, enhance: true)
+            }.value
+            let size = try await PhotoSaver.saveImage(output)
+            status = "Saved \(Int(size.width))x\(Int(size.height)) (\(method.rawValue)) to Photos ✓"
         } catch {
             status = "Save failed: \(error.localizedDescription)"
         }
     }
 
-    private func sizeText(_ size: CGSize) -> String {
-        "\(Int(size.width))x\(Int(size.height))"
+    private func save() async {
+        guard let image else { return }
+        busy = true
+        defer { busy = false }
+        let mode = mode, focal = focal, enhance = enhance, zoom = CGFloat(zoom)
+        status = "Preparing \(Int(mode.size.width))x\(Int(mode.size.height))..."
+        let (output, method): (UIImage, Upscaler.Method) = await Task.detached(priority: .userInitiated) {
+            if mode == .fit {
+                // Art fitted into the square (upscaled if needed), over the blurred fill.
+                let fit = DuoMaster.fitRect(for: image.size, in: mode.size).size
+                let (art, method) = Upscaler.resize(image, to: CGSize(width: fit.width.rounded(), height: fit.height.rounded()), enhance: enhance)
+                return (DuoMaster.square(art, side: DuoScreen.squareSide), method)
+            }
+            // The region at this zoom (cover crop at 100 %), at the source's own pixels,
+            // then exactly to the target size. Below 100 % the rest is a blurred extension.
+            let region = DuoMaster.zoomRect(source: image.size, aspect: mode.aspect, focal: focal, zoom: zoom)
+            let inside = region.intersection(CGRect(origin: .zero, size: image.size)).integral
+            let scale = mode.size.width / region.width
+            let crop = DuoMaster.render(size: inside.size) { _ in image.draw(at: CGPoint(x: -inside.minX, y: -inside.minY)) }
+            let artSize = CGSize(width: (inside.width * scale).rounded(), height: (inside.height * scale).rounded())
+            let (art, method) = Upscaler.resize(crop, to: artSize, enhance: enhance)
+            return (DuoMaster.zoomed(image, region: region, size: mode.size, art: art), method)
+        }.value
+        do {
+            let size = try await PhotoSaver.saveImage(output)
+            mode.remember(for: item.id, focal: focal)
+            UserDefaults.standard.set(zoom, forKey: "duoZoom.\(item.id)")
+            status = "Saved \(Int(size.width))x\(Int(size.height)) (\(method.rawValue)) to Photos ✓"
+        } catch {
+            status = "Save failed: \(error.localizedDescription)"
+        }
     }
 }
 
@@ -487,6 +589,8 @@ struct LiveWallpaperDetail: View {
     @State private var format: LivePhotoMaker.Format = .sharpDuo
     /// The Lock Screen plays wallpaper Live Photos slowed down (iOS 17+); 2x compensates.
     @State private var speed: Double = 2
+    /// AI-upscale the key photo (what the Lock Screen shows at rest) when the video is small.
+    @State private var enhanceStill = true
 
     private func speedLabel(_ value: Double) -> String {
         value == 1 ? "1x" : value == 1.5 ? "1.5x" : "2x"
@@ -519,6 +623,19 @@ struct LiveWallpaperDetail: View {
                     .frame(maxHeight: 420)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
+                Button {
+                    Task { await autoSave() }
+                } label: {
+                    Label("Save Live Photo", systemImage: "livephoto").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(busy || sources.isEmpty)
+                Text("Picks the sharpest version that works: it saves, checks Photos made it a Live Photo, and steps down (size, frame rate) if not, removing the failed tries.")
+                    .font(.caption).foregroundStyle(.secondary)
+
+                DisclosureGroup("Advanced") {
+                VStack(spacing: 14) {
                 // Radio list: the labels are long, so not a segmented control.
                 VStack(spacing: 0) {
                     ForEach(LivePhotoMaker.Format.allCases) { option in
@@ -543,7 +660,7 @@ struct LiveWallpaperDetail: View {
                 } label: {
                     Label("Make Live Photo", systemImage: "livephoto").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.bordered)
                 .disabled(busy || sources.isEmpty)
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -557,10 +674,17 @@ struct LiveWallpaperDetail: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
+                Toggle("Enhance key photo (AI upscale)", isOn: $enhanceStill)
+                    .font(.subheadline)
+
                 if format == .sharpDuo {
                     Text("If Motion isn't available for this one, try Balanced.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+                }
+                .padding(.top, 8)
+                }
+
 
                 Button {
                     Task { await loopOnLockScreen() }
@@ -628,6 +752,46 @@ struct LiveWallpaperDetail: View {
         }
     }
 
+    /// Tries the largest version first (2x speed, 60 fps when possible) and steps down
+    /// until Photos marks the result as a Live Photo; failed tries are deleted together
+    /// at the end (iOS asks once). Photos' Live check is the best signal the app has; it
+    /// can't test the Lock Screen's own Motion check.
+    private func autoSave() async {
+        busy = true
+        defer { busy = false }
+        let attempts: [(LivePhotoMaker.Format, Int32?)] = [
+            (.sharpDuo, nil), (.sharpDuo, 30), (.balanced, nil), (.balanced, 30), (.folded, 30),
+        ]
+        var failed: [String] = []
+        var lastCheck = ""
+        for (index, attempt) in attempts.enumerated() {
+            guard let source = bestSource(for: attempt.0)?.source else { continue }
+            do {
+                status = "Try \(index + 1): downloading..."
+                let file = try await Caches.download(source.videoURL, into: "live-downloads", fallbackExtension: "mp4", timeout: 300)
+                status = "Try \(index + 1): making \(attempt.0.label)..."
+                let pair = try await LivePhotoMaker.make(
+                    from: file, seconds: 3, format: attempt.0, speed: 2, fps: attempt.1, enhanceStill: true
+                )
+                let id = try await PhotoSaver.saveLivePhoto(photo: pair.photo, video: pair.video)
+                lastCheck = await PhotoSaver.verifyLivePhoto(localIdentifier: id)
+                let size = "\(Int(pair.size.width))x\(Int(pair.size.height)) at \(pair.fps) fps"
+                if lastCheck.hasPrefix("Saved as Live Photo") || lastCheck.hasPrefix("?") {
+                    // "?" = can't read back (no read access): keep the first one.
+                    if !failed.isEmpty { try? await PhotoBridge.delete(localIdentifiers: failed) }
+                    status = "\(lastCheck)\n\(size), 2x speed for the Lock Screen."
+                        + "\nSettings > Wallpaper > Add New Wallpaper > Photos, pick it, Live Photo (Motion) on."
+                    return
+                }
+                if let id { failed.append(id) }
+            } catch {
+                lastCheck = error.localizedDescription
+            }
+        }
+        if !failed.isEmpty { try? await PhotoBridge.delete(localIdentifiers: failed) }
+        status = "No version was accepted as a Live Photo (\(lastCheck)). Try Advanced, or Save video only for intoLive."
+    }
+
     private func make(format: LivePhotoMaker.Format) async {
         guard let source = bestSource(for: format)?.source else { return }
         busy = true
@@ -636,7 +800,7 @@ struct LiveWallpaperDetail: View {
             status = "Downloading video..."
             let file = try await Caches.download(source.videoURL, into: "live-downloads", fallbackExtension: "mp4", timeout: 300)
             status = "Making Live Photo..."
-            var pair = try await LivePhotoMaker.make(from: file, seconds: 3, format: format, speed: speed)
+            var pair = try await LivePhotoMaker.make(from: file, seconds: 3, format: format, speed: speed, enhanceStill: enhanceStill)
             var paired = await PhotoSaver.preflightLivePhoto(photo: pair.photo, video: pair.video, size: pair.size)
             var id = try await PhotoSaver.saveLivePhoto(photo: pair.photo, video: pair.video)
             var check = await PhotoSaver.verifyLivePhoto(localIdentifier: id)
@@ -644,7 +808,7 @@ struct LiveWallpaperDetail: View {
             if check.hasPrefix("✗"), pair.fps == 60 {
                 // Photos did not take the 60 fps version as Live: try again at 30 fps.
                 status = "60 fps not accepted, retrying at 30 fps..."
-                pair = try await LivePhotoMaker.make(from: file, seconds: 3, format: format, speed: speed, fps: 30)
+                pair = try await LivePhotoMaker.make(from: file, seconds: 3, format: format, speed: speed, fps: 30, enhanceStill: enhanceStill)
                 paired = await PhotoSaver.preflightLivePhoto(photo: pair.photo, video: pair.video, size: pair.size)
                 id = try await PhotoSaver.saveLivePhoto(photo: pair.photo, video: pair.video)
                 check = await PhotoSaver.verifyLivePhoto(localIdentifier: id)

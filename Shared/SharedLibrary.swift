@@ -184,7 +184,8 @@ enum LibraryLoader {
         _ item: LibraryItem, widgetPixels: CGSize, maxFrames: Int, memoryBudget: Int, targetFPS: Double? = nil,
         folder override: URL? = nil
     ) throws -> Loaded {
-        guard let folder = override ?? LibraryStore.folder(for: item.id) else { throw LibraryStore.LibraryError.noAppGroup }
+        guard let root = override ?? LibraryStore.folder(for: item.id) else { throw LibraryStore.LibraryError.noAppGroup }
+        let folder = LibraryLoader.variant(in: root, widgetPixels: widgetPixels)
         switch item.kind {
         case .gif:
             let (gif, plan) = try GIFDecoder.decode(
@@ -277,5 +278,32 @@ enum LibraryLoader {
             throw GIFDecodeError.cannotOpen(url.lastPathComponent)
         }
         return UIImage(cgImage: image)
+    }
+}
+
+extension LibraryLoader {
+    /// Items made from calibrated screenshots can hold one variant per screen/orientation
+    /// (`variant-<w>x<h>`, the widget's pixel size there). Picks the variant whose shape
+    /// and size best match this widget; falls back to the item folder itself.
+    static func variant(in folder: URL, widgetPixels: CGSize) -> URL {
+        let entries = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let variants: [(url: URL, size: CGSize)] = entries.compactMap { url in
+            let name = url.lastPathComponent
+            guard name.hasPrefix("variant-") else { return nil }
+            let parts = name.dropFirst("variant-".count).split(separator: "x").compactMap { Double($0) }
+            guard parts.count == 2 else { return nil }
+            return (url, CGSize(width: parts[0], height: parts[1]))
+        }
+        guard !variants.isEmpty, widgetPixels.width > 0, widgetPixels.height > 0 else { return folder }
+        let aspect = widgetPixels.width / widgetPixels.height
+        return variants.min { a, b in
+            score(a.size, aspect: aspect, pixels: widgetPixels) < score(b.size, aspect: aspect, pixels: widgetPixels)
+        }!.url
+    }
+
+    private static func score(_ size: CGSize, aspect: CGFloat, pixels: CGSize) -> Double {
+        let aspectDiff = abs(log(Double(size.width / size.height) / Double(aspect)))
+        let sizeDiff = abs(log(Double(size.width) / Double(pixels.width)))
+        return aspectDiff * 4 + sizeDiff
     }
 }

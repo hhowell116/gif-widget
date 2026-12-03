@@ -9,6 +9,19 @@ import WidgetKit
 struct AboutTab: View {
     @EnvironmentObject private var store: CatalogStore
     @State private var cacheBytes: Int64 = Caches.size()
+    @State private var downloadsBytes: Int64 = CacheMaintenance.size(of: AboutTab.downloadFolders)
+    @State private var widgetClearNote: String?
+
+    static let downloadFolders = ["wallpapers", "live-downloads", "clip-downloads", "lock-loops", "recipe-sources"]
+
+    private func format(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    private func refreshSizes() {
+        cacheBytes = Caches.size()
+        downloadsBytes = CacheMaintenance.size(of: Self.downloadFolders)
+    }
     @ObservedObject private var looper = LockScreenLooper.shared
     /// Debug fallback: 720x960 Lock Screen loops (default is 1080x1440 when the source allows).
     @AppStorage("loopStandardRes") private var loopStandardRes = false
@@ -52,16 +65,28 @@ struct AboutTab: View {
                 }
 
                 Section {
-                    LabeledContent("App cache", value: ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file))
-                    Button("Clear app cache", role: .destructive) {
-                        Caches.clear()
-                        cacheBytes = Caches.size()
+                    LabeledContent("Downloaded wallpapers & clips", value: format(downloadsBytes))
+                    Button("Clear downloaded wallpapers & clips", role: .destructive) {
+                        CacheMaintenance.clear(Self.downloadFolders)
+                        refreshSizes()
                     }
+                    LabeledContent("All app cache", value: format(cacheBytes))
+                    Button("Clear all app cache", role: .destructive) {
+                        Caches.clear()
+                        refreshSizes()
+                    }
+                    Button("Clear widget cache") {
+                        widgetClearNote = CacheMaintenance.requestWidgetClear()
+                            ? "The widget clears its cache on its next refresh."
+                            : "No shared folder on this install: the widget clears entries unused for 14 days by itself."
+                        WidgetCenter.shared.reloadAllTimelines()
+                    }
+                    if let widgetClearNote { Text(widgetClearNote).font(.caption) }
                     Button("Reload widgets") { WidgetCenter.shared.reloadAllTimelines() }
                 } header: {
                     Text("Storage")
                 } footer: {
-                    Text("Widget clips are cached inside the widget itself. Reload widgets asks iOS to redraw them.")
+                    Text("The widget keeps its own cache (clip frames, animation codes), separate from the app. Reload widgets asks iOS to redraw them.")
                 }
 
                 Section("Credits") {
@@ -71,7 +96,7 @@ struct AboutTab: View {
                 }
             }
             .navigationTitle("About")
-            .onAppear { cacheBytes = Caches.size() }
+            .onAppear { refreshSizes() }
         }
     }
 }
