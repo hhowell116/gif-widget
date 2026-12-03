@@ -18,6 +18,10 @@ enum Upscaler {
     static let tile = 256
     static let overlap = 16
     static let modelScale: CGFloat = 4
+    /// The model works at 4x and is then scaled down, so its cost is per source tile: worth
+    /// it for big enlargements, not small ones (a 4K portrait at 1.24x took ~180 tiles).
+    /// Below this, Lanczos: nearly as good, and seconds instead of minutes.
+    static let aiMinimumScale: CGFloat = 1.5
 
     enum Method: String {
         case none = "native"
@@ -49,7 +53,9 @@ enum Upscaler {
         if scale <= 1.05 {
             return (draw(image, size: size), .none)
         }
-        if enhance, let model, let result = aiUpscale(image, to: size, model: model) {
+        // The model works at 4x and is then scaled down, so its cost is per source tile: worth it
+        // for big enlargements, not for small ones (a 4K portrait at 1.24x took ~180 tiles).
+        if enhance, scale >= aiMinimumScale, let model, let result = aiUpscale(image, to: size, model: model) {
             return (result, .ai)
         }
         return (lanczos(image, to: size) ?? draw(image, size: size), .lanczos)
@@ -60,7 +66,7 @@ enum Upscaler {
         let scale = max(target.width / source.width, target.height / source.height)
         if scale <= 1.05 { return "100% native" }
         let factor = String(format: "%.2fx", scale)
-        return enhance && isBundled ?"upscaled \(factor), AI enhanced" : "upscaled \(factor)"
+        return enhance && isBundled && scale >= aiMinimumScale ? "upscaled \(factor), AI enhanced" : "upscaled \(factor)"
     }
 
     // MARK: Model

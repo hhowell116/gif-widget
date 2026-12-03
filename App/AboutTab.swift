@@ -47,6 +47,16 @@ struct AboutTab: View {
                         .accessibilityIdentifier("about.peakMemory")
                     LabeledContent("Now Playing", value: MPNowPlayingInfoCenter.default().nowPlayingInfo == nil ? "none" : "set")
                         .accessibilityIdentifier("about.nowPlaying")
+                    // Plain, live-updating values (also read by the UI tests).
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("peak \(MemoryMonitor.shared.peakMB) MB")
+                                .accessibilityIdentifier("about.peakValue")
+                            Text(MPNowPlayingInfoCenter.default().nowPlayingInfo == nil ? "nowplaying none" : "nowplaying set")
+                                .accessibilityIdentifier("about.nowPlayingValue")
+                        }
+                        .font(.caption2.monospaced())
+                    }
                     LabeledContent("AI upscaler", value: Upscaler.isBundled ? "bundled" : "not in this build (Lanczos)")
                     Text(Breadcrumbs.tail()).font(.caption2.monospaced()).textSelection(.enabled)
                     ShareLink(item: Breadcrumbs.url) { Label("Share app log", systemImage: "doc.text") }
