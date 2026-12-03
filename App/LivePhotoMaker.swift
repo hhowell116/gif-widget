@@ -54,29 +54,63 @@ enum LivePhotoMaker {
     /// The Lock Screen rejects a cover frame earlier than about 0.33 s.
     static let minimumCoverTime = 0.5
 
+    /// Output shape and size limit for a Live Photo.
+    enum Format: String, CaseIterable, Identifiable {
+        /// Wide, at the Duo's native inner size. Above the 1920 px long side that
+        /// community tests found the Lock Screen needs on normal iPhones; untested on Duo.
+        case sharpDuo
+        /// Portrait, framed for the folded outer screen.
+        case folded
+        /// Wide, within the 1920 px long side known to keep Motion.
+        case balanced
+
+        var id: String { rawValue }
+
+        var aspect: CGFloat {
+            switch self {
+            case .sharpDuo, .balanced: return DuoScreen.innerAspect
+            case .folded: return DuoScreen.outerAspect
+            }
+        }
+
+        var maxLongSide: CGFloat {
+            switch self {
+            case .sharpDuo: return DuoScreen.inner.width // 2670
+            case .folded, .balanced: return 1920
+            }
+        }
+
+        var label: String {
+            switch self {
+            case .sharpDuo: return "Sharp at Duo size (experimental)"
+            case .folded: return "Best when folded (portrait)"
+            case .balanced: return "Balanced (wide, max 1920)"
+            }
+        }
+    }
+
     /// The largest crop of `source` with `aspect` (width / height), scaled down so the long
-    /// side is at most 1920 px (the Lock Screen's limit). Never upscales. Even sides.
-    static func outputSize(source: CGSize, aspect: CGFloat) -> CGSize {
+    /// side is at most `maxLongSide`. Never upscales. Even sides.
+    static func outputSize(source: CGSize, aspect: CGFloat, maxLongSide: CGFloat = 1920) -> CGSize {
         var crop = source
         if source.width / source.height > aspect {
             crop.width = source.height * aspect
         } else {
             crop.height = source.width / aspect
         }
-        let scale = min(1, 1920 / max(crop.width, crop.height))
+        let scale = min(1, maxLongSide / max(crop.width, crop.height))
         let even = { (v: CGFloat) in max(2, (v * scale / 2).rounded(.down) * 2) }
         return CGSize(width: even(crop.width), height: even(crop.height))
     }
 
-    /// Expected output for a catalog video, for button labels.
-    static func expectedSize(width: Int?, height: Int?, aspect: CGFloat) -> CGSize? {
+    /// Expected output for a catalog video, for labels.
+    static func expectedSize(width: Int?, height: Int?, format: Format) -> CGSize? {
         guard let width, let height, width > 0, height > 0 else { return nil }
-        return outputSize(source: CGSize(width: width, height: height), aspect: aspect)
+        return outputSize(source: CGSize(width: width, height: height), aspect: format.aspect, maxLongSide: format.maxLongSide)
     }
 
-    /// `aspect` is the output width / height: `DuoScreen.innerAspect` for a wide Duo
-    /// Live Photo, `DuoScreen.outerAspect` for the folded screen.
-    static func make(from source: URL, seconds: Double, aspect: CGFloat) async throws -> Pair {
+    static func make(from source: URL, seconds: Double, format: Format) async throws -> Pair {
+        let aspect = format.aspect
         let asset = AVURLAsset(url: source)
         guard let sourceTrack = try await asset.loadTracks(withMediaType: .video).first else { throw MakeError.noVideoTrack }
         let naturalSize = try await sourceTrack.load(.naturalSize)
@@ -94,7 +128,9 @@ enum LivePhotoMaker {
         }
         try track.insertTimeRange(CMTimeRange(start: sourceRange.start, duration: clipDuration), of: sourceTrack, at: .zero)
         let upright = CGRect(origin: .zero, size: naturalSize).applying(preferredTransform)
-        let renderSize = outputSize(source: CGSize(width: abs(upright.width), height: abs(upright.height)), aspect: aspect)
+        let renderSize = outputSize(
+            source: CGSize(width: abs(upright.width), height: abs(upright.height)), aspect: aspect, maxLongSide: format.maxLongSide
+        )
         let videoComposition = makeVideoComposition(
             track: track, naturalSize: naturalSize, preferredTransform: preferredTransform,
             renderSize: renderSize, duration: clipDuration
@@ -260,7 +296,8 @@ enum LivePhotoMaker {
                 AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
             ],
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: 12_000_000,
+                // About 0.15 bits per pixel per frame: ~12 Mbit/s at 1920x1350, ~22 at 2670x1878
+                AVVideoAverageBitRateKey: max(8_000_000, Int(renderSize.width * renderSize.height * Double(frameRate) * 0.15)),
                 AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main_AutoLevel as String,
                 AVVideoExpectedSourceFrameRateKey: frameRate,
                 AVVideoMaxKeyFrameIntervalKey: frameRate,

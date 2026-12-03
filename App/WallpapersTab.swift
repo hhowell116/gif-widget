@@ -9,53 +9,96 @@
 
 import SwiftUI
 
-struct WallpapersTab: View {
+/// Lock Screen: live wallpapers (Live Photos, Lock Screen loop).
+struct LockWallpapersTab: View {
     @EnvironmentObject private var store: CatalogStore
-    private let columns = [GridItem(.adaptive(minimum: 110, maximum: 220), spacing: 8)]
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                if let error = store.lastError {
-                    Text(error).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
-                }
-                header("Live wallpapers (\(store.catalog.live.count))")
-                LazyVGrid(columns: columns, spacing: 8) {
-                    ForEach(store.catalog.live) { item in
-                        NavigationLink { LivePager(items: store.catalog.live, selection: item.id) } label: {
-                            Tile(url: item.posterURL, badge: "LIVE")
-                        }
-                        .buttonStyle(.plain)
+            WallpaperGrid(
+                error: store.lastError,
+                howTo: [
+                    "Open a wallpaper and tap Make Live Photo.",
+                    "Settings > Wallpaper > Add New Wallpaper > Photos, pick the Live Photo.",
+                    "Turn on the Live Photo (Motion) button at the bottom, then Add.",
+                    "Or tap Loop on Lock Screen for a looping animation while it plays (iOS 26+).",
+                ]
+            ) {
+                ForEach(store.catalog.live) { item in
+                    NavigationLink { LivePager(items: store.catalog.live, selection: item.id) } label: {
+                        Tile(url: item.posterURL, badge: "LIVE")
                     }
+                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal)
-
-                header("Wallpapers (\(store.catalog.wallpapers.count))")
-                LazyVGrid(columns: columns, spacing: 8) {
-                    ForEach(store.catalog.wallpapers) { item in
-                        NavigationLink { WallpaperPager(items: store.catalog.wallpapers, selection: item.id) } label: {
-                            Tile(url: item.thumbURL ?? item.imageURL, badge: item.isDuo ? "DUO" : nil)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal)
-                .padding(.bottom)
             }
-            .navigationTitle("Wallpapers")
+            .navigationTitle("Lock Screen")
             .refreshable { await store.refresh() }
         }
     }
+}
 
-    private func header(_ text: String) -> some View {
-        Text(text).font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .top])
+/// Home Screen: still wallpapers, saved full resolution (no upscaling) for the Duo.
+struct HomeWallpapersTab: View {
+    @EnvironmentObject private var store: CatalogStore
+
+    var body: some View {
+        NavigationStack {
+            WallpaperGrid(
+                error: store.lastError,
+                howTo: [
+                    "Open a wallpaper and tap Save for Duo (or Save outer only).",
+                    "Settings > Wallpaper, then Customize under the Home Screen.",
+                    "Tap Photo and choose the saved image. It can differ from the Lock Screen.",
+                ]
+            ) {
+                ForEach(store.catalog.wallpapers) { item in
+                    NavigationLink { WallpaperPager(items: store.catalog.wallpapers, selection: item.id) } label: {
+                        Tile(url: item.thumbURL ?? item.imageURL, badge: item.isDuo ? "DUO" : nil)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .navigationTitle("Home Screen")
+            .refreshable { await store.refresh() }
+        }
+    }
+}
+
+/// Scrolling adaptive grid (more columns when wide) with a short how-to on top.
+private struct WallpaperGrid<Tiles: View>: View {
+    let error: String?
+    let howTo: [String]
+    @ViewBuilder let tiles: () -> Tiles
+    private let columns = [GridItem(.adaptive(minimum: 110, maximum: 220), spacing: 8)]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(howTo.enumerated()), id: \.offset) { index, step in
+                    Text("\(index + 1). \(step)")
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+
+            if let error {
+                Text(error).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+            }
+            LazyVGrid(columns: columns, spacing: 8) {
+                tiles()
+            }
+            .padding(.horizontal)
+            .padding(.bottom)
+        }
     }
 }
 
 /// Fixed-aspect tile. The image is an overlay on a sized clear shape, so an
 /// aspect-fill image cannot grow the cell or catch touches outside it (which
 /// broke scrolling in v0.2).
-private struct Tile: View {
+struct Tile: View {
     let url: URL?
     let badge: String?
 
@@ -226,18 +269,25 @@ struct LiveWallpaperDetail: View {
     let item: Catalog.VideoItem
     @State private var status: String?
     @State private var busy = false
+    @State private var format: LivePhotoMaker.Format = .sharpDuo
 
-    /// Wide source for the Duo version: the item itself if it is wide, else its wide variant.
-    private var duoSource: Catalog.VideoSource? {
-        if item.isDuo, let url = item.videoURL {
-            return Catalog.VideoSource(videoURL: url, videoWidth: item.videoWidth, videoHeight: item.videoHeight)
+    /// Every downloadable version of this wallpaper (portrait and/or wide).
+    private var sources: [Catalog.VideoSource] {
+        var list: [Catalog.VideoSource] = []
+        if let url = item.videoURL {
+            list.append(Catalog.VideoSource(
+                videoURL: url, videoWidth: item.videoWidth ?? item.width, videoHeight: item.videoHeight ?? item.height
+            ))
         }
-        return item.wide
+        if let wide = item.wide { list.append(wide) }
+        return list
     }
 
-    private var portraitSource: Catalog.VideoSource? {
-        guard !item.isDuo, let url = item.videoURL else { return nil }
-        return Catalog.VideoSource(videoURL: url, videoWidth: item.videoWidth ?? item.width, videoHeight: item.videoHeight ?? item.height)
+    /// The source giving the most output pixels for `format` (4K wide where available).
+    private func bestSource(for format: LivePhotoMaker.Format) -> (source: Catalog.VideoSource, size: CGSize?)? {
+        sources
+            .map { ($0, LivePhotoMaker.expectedSize(width: $0.videoWidth, height: $0.videoHeight, format: format)) }
+            .max { ($0.1.map { $0.width * $0.height } ?? 0) < ($1.1.map { $0.width * $0.height } ?? 0) }
     }
 
     var body: some View {
@@ -248,17 +298,36 @@ struct LiveWallpaperDetail: View {
                     .frame(maxHeight: 420)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
-                if let duoSource {
-                    makeButton(
-                        title: "Make Duo Live Photo (wide)",
-                        source: duoSource, aspect: DuoScreen.innerAspect, prominent: true
-                    )
+                // Radio list: the labels are long, so not a segmented control.
+                VStack(spacing: 0) {
+                    ForEach(LivePhotoMaker.Format.allCases) { option in
+                        Button {
+                            format = option
+                        } label: {
+                            HStack {
+                                Image(systemName: format == option ? "largecircle.fill.circle" : "circle")
+                                Text(formatLabel(option)).multilineTextAlignment(.leading)
+                                Spacer()
+                            }
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                if let portraitSource {
-                    makeButton(
-                        title: "Make Live Photo (outer, portrait)",
-                        source: portraitSource, aspect: DuoScreen.outerAspect, prominent: duoSource == nil
-                    )
+                .font(.subheadline)
+
+                Button {
+                    Task { await make(format: format) }
+                } label: {
+                    Label("Make Live Photo", systemImage: "livephoto").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(busy || sources.isEmpty)
+
+                if format == .sharpDuo {
+                    Text("If Motion isn't available for this one, try Balanced.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
 
                 Button {
@@ -267,7 +336,7 @@ struct LiveWallpaperDetail: View {
                     Label("Loop on Lock Screen", systemImage: "lock.rectangle.stack").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
-                .disabled(busy || item.videoURL == nil)
+                .disabled(busy || sources.isEmpty)
 
                 Button {
                     Task { await saveVideoOnly() }
@@ -279,16 +348,6 @@ struct LiveWallpaperDetail: View {
 
                 if let status { Text(status).font(.footnote).multilineTextAlignment(.center) }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Set it as your Lock Screen").font(.headline)
-                    Text("1. Make the Live Photo (it keeps about 3 s). The wide Duo version reveals more when unfolded.")
-                    Text("2. Settings > Wallpaper > Add New Wallpaper > Photos, pick it.")
-                    Text("3. Turn on the Live Photo (Motion) button at the bottom, then Add. Adjust the framing folded and unfolded if needed.")
-                    Text("4. Wake the phone or press and hold the Lock Screen to see it move.")
-                }
-                .font(.subheadline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
                 if let source = item.sourceURL {
                     Link("Source: \(source.host ?? "page")", destination: source).font(.footnote)
                 }
@@ -297,35 +356,23 @@ struct LiveWallpaperDetail: View {
         }
     }
 
-    @ViewBuilder
-    private func makeButton(title: String, source: Catalog.VideoSource, aspect: CGFloat, prominent: Bool) -> some View {
-        let expected = LivePhotoMaker.expectedSize(width: source.videoWidth, height: source.videoHeight, aspect: aspect)
-        let label = Label(
-            expected.map { "\(title), \(Int($0.width))x\(Int($0.height))" } ?? title,
-            systemImage: "livephoto"
-        )
-        .frame(maxWidth: .infinity)
-        if prominent {
-            Button { Task { await make(source: source, aspect: aspect) } } label: { label }
-                .buttonStyle(.borderedProminent).disabled(busy)
-        } else {
-            Button { Task { await make(source: source, aspect: aspect) } } label: { label }
-                .buttonStyle(.bordered).disabled(busy)
-        }
+    private func formatLabel(_ option: LivePhotoMaker.Format) -> String {
+        guard let size = bestSource(for: option)?.size else { return option.label }
+        return "\(option.label), \(Int(size.width))x\(Int(size.height))"
     }
 
-    /// Publishes a 3:4 loop as Now Playing animated artwork (iOS 26+).
+    /// Publishes a 3:4 loop as Now Playing animated artwork (iOS 26+). 1080x1440 by
+    /// default from the largest source; the About tab has a 720x960 debug fallback.
     private func loopOnLockScreen() async {
         busy = true
         defer { busy = false }
-        let highRes = UserDefaults.standard.bool(forKey: "loopHighRes")
-        // 3:4 crops best from the wide/4K source when there is one.
-        guard let url = (highRes ? duoSource?.videoURL : nil) ?? item.videoURL else { return }
+        let standardOnly = UserDefaults.standard.bool(forKey: "loopStandardRes")
+        guard let source = bestSource(for: .folded)?.source else { return }
         do {
             status = "Downloading video..."
-            let file = try await Caches.download(url, into: "live-downloads", fallbackExtension: "mp4", timeout: 300)
+            let file = try await Caches.download(source.videoURL, into: "live-downloads", fallbackExtension: "mp4", timeout: 300)
             status = "Making loop..."
-            let loop = try await LoopMaker.make(from: file, size: highRes ? LoopMaker.high : LoopMaker.standard)
+            let loop = try await LoopMaker.make(from: file, size: standardOnly ? LoopMaker.standard : LoopMaker.high)
             try LockScreenLooper.shared.start(title: item.title, loop: loop)
             status = (LockScreenLooper.shared.lastResult ?? "Looping.")
                 + "\nLock the phone to see it. Stop it here or from the Lock Screen (pause)."
@@ -349,19 +396,20 @@ struct LiveWallpaperDetail: View {
         }
     }
 
-    private func make(source: Catalog.VideoSource, aspect: CGFloat) async {
+    private func make(format: LivePhotoMaker.Format) async {
+        guard let source = bestSource(for: format)?.source else { return }
         busy = true
         defer { busy = false }
         do {
             status = "Downloading video..."
             let file = try await Caches.download(source.videoURL, into: "live-downloads", fallbackExtension: "mp4", timeout: 300)
             status = "Making Live Photo..."
-            let pair = try await LivePhotoMaker.make(from: file, seconds: 3, aspect: aspect)
+            let pair = try await LivePhotoMaker.make(from: file, seconds: 3, format: format)
             let size = "\(Int(pair.size.width))x\(Int(pair.size.height))"
             let paired = await PhotoSaver.preflightLivePhoto(photo: pair.photo, video: pair.video, size: pair.size)
             let id = try await PhotoSaver.saveLivePhoto(photo: pair.photo, video: pair.video)
             let check = await PhotoSaver.verifyLivePhoto(localIdentifier: id)
-            status = "\(check)\nMade \(size), cover at \(String(format: "%.2f", pair.stillSeconds)) s, "
+            status = "\(check)\n\(format.label): made \(size), cover at \(String(format: "%.2f", pair.stillSeconds)) s, "
                 + "pair check \(paired ? "✓" : "✗")"
         } catch {
             status = "Failed: \(error.localizedDescription)"

@@ -12,8 +12,10 @@ struct ContentView: View {
         TabView {
             WidgetsTab()
                 .tabItem { Label("Widgets", systemImage: "square.grid.2x2") }
-            WallpapersTab()
-                .tabItem { Label("Wallpapers", systemImage: "photo.on.rectangle") }
+            LockWallpapersTab()
+                .tabItem { Label("Lock", systemImage: "lock.iphone") }
+            HomeWallpapersTab()
+                .tabItem { Label("Home", systemImage: "photo.on.rectangle") }
             LayoutsTab()
                 .tabItem { Label("Layouts", systemImage: "rectangle.3.group") }
             AboutTab()
