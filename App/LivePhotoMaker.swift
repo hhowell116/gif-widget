@@ -403,17 +403,6 @@ enum LivePhotoMaker {
             }
         }
         var audioSamples: Int64 = 0
-        func appendAudio(until seconds: Double) async throws {
-            guard let audioInput else { return }
-            while Double(audioSamples) / SilentAudio.sampleRate < seconds {
-                try await waitUntilReady(audioInput, writer: writer)
-                guard let buffer = SilentAudio.buffer(at: audioSamples, frames: 1024) else { return }
-                guard audioInput.append(buffer) else {
-                    throw MakeError.writeFailed(writer.error?.localizedDescription ?? "audio")
-                }
-                audioSamples += 1024
-            }
-        }
 
         // `cdsc`: metadata tracks describe the video track.
         let referent = AVAssetTrack.AssociationType.metadataReferent.rawValue
@@ -431,62 +420,81 @@ enum LivePhotoMaker {
         }
         stillInput.markAsFinished()
 
-        var lastFrameEnd = 0.0
-        var outputIndex: CMTimeValue = 0
-        var previous: CVPixelBuffer?
-        /// Appends one output frame (and its live-photo-info record) at the next output time.
-        func appendFrame(_ buffer: CVPixelBuffer) async throws {
-            let time = CMTime(value: outputIndex, timescale: frameRate)
-            try await waitUntilReady(videoInput, writer: writer)
-            guard adaptor.append(buffer, withPresentationTime: time) else {
-                throw MakeError.writeFailed(writer.error?.localizedDescription ?? "video frame")
-            }
-            // One live-photo-info record per frame, as the camera writes.
-            try await waitUntilReady(infoInput, writer: writer)
-            let info = try LivePhotoMetadata.infoSample(format: infoFormat, at: time, duration: frameDuration)
-            guard infoInput.append(info) else {
-                throw MakeError.writeFailed(writer.error?.localizedDescription ?? "info metadata")
-            }
-            outputIndex += 1
-            lastFrameEnd = CMTime(value: outputIndex, timescale: frameRate).seconds
-            try await appendAudio(until: lastFrameEnd)
-        }
-        do {
-            while let sample = output.copyNextSampleBuffer() {
-                guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
-                if interpolate {
-                    // 0.5x: each source frame, then a blend of it and the next, so motion
-                    // stays smooth instead of showing every frame twice.
-                    if let previous {
-                        try await appendFrame(previous)
-                        if let blend = blended(previous, buffer, pool: adaptor.pixelBufferPool) {
-                            try await appendFrame(blend)
-                        } else {
-                            try await appendFrame(previous)
-                        }
+        // Run the whole read/encode pump on a dedicated thread. copyNextSampleBuffer() blocks
+        // and the HEVC encoder applies backpressure; doing this on the Swift cooperative pool
+        // (with Task.sleep waits) could starve it and deadlock, especially at 0.5x which writes
+        // twice as many frames. A plain thread may block freely.
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                // Spin until the input accepts more; returns false only if the writer failed.
+                func ready(_ input: AVAssetWriterInput) -> Bool {
+                    while !input.isReadyForMoreMediaData {
+                        if writer.status == .failed || writer.status == .cancelled { return false }
+                        Thread.sleep(forTimeInterval: 0.002)
                     }
-                    previous = buffer
-                } else {
-                    try await appendFrame(buffer)
+                    return true
+                }
+                var outputIndex: CMTimeValue = 0
+                var lastFrameEnd = 0.0
+                func appendAudio(until seconds: Double) -> Bool {
+                    guard let audioInput else { return true }
+                    while Double(audioSamples) / SilentAudio.sampleRate < seconds {
+                        guard ready(audioInput) else { return false }
+                        guard let buffer = SilentAudio.buffer(at: audioSamples, frames: 1024) else { return true }
+                        guard audioInput.append(buffer) else { return false }
+                        audioSamples += 1024
+                    }
+                    return true
+                }
+                func emit(_ buffer: CVPixelBuffer) -> Bool {
+                    let time = CMTime(value: outputIndex, timescale: frameRate)
+                    guard ready(videoInput), adaptor.append(buffer, withPresentationTime: time) else { return false }
+                    guard ready(infoInput),
+                          let info = try? LivePhotoMetadata.infoSample(format: infoFormat, at: time, duration: frameDuration),
+                          infoInput.append(info) else { return false }
+                    outputIndex += 1
+                    lastFrameEnd = CMTime(value: outputIndex, timescale: frameRate).seconds
+                    return appendAudio(until: lastFrameEnd)
+                }
+
+                var previous: CVPixelBuffer?
+                var ok = true
+                while let sample = output.copyNextSampleBuffer() {
+                    guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
+                    if interpolate {
+                        // 0.5x: each source frame, then a blend of it and the next, so motion
+                        // stays smooth instead of showing every frame twice.
+                        if let previous {
+                            if !emit(previous) { ok = false; break }
+                            let blend = blended(previous, buffer, pool: adaptor.pixelBufferPool) ?? previous
+                            if !emit(blend) { ok = false; break }
+                        }
+                        previous = buffer
+                    } else if !emit(buffer) {
+                        ok = false; break
+                    }
+                }
+                if ok, interpolate, let previous { ok = emit(previous) }
+                _ = appendAudio(until: lastFrameEnd)
+                if !ok || reader.status == .failed {
+                    reader.cancelReading()
+                    writer.cancelWriting()
+                    continuation.resume(throwing: MakeError.writeFailed(writer.error?.localizedDescription
+                        ?? reader.error?.localizedDescription ?? "writer/reader stopped"))
+                    return
+                }
+                videoInput.markAsFinished()
+                infoInput.markAsFinished()
+                audioInput?.markAsFinished()
+                writer.finishWriting {
+                    if writer.status == .completed {
+                        continuation.resume()
+                    } else {
+                        continuation.resume(throwing: MakeError.writeFailed(
+                            writer.error?.localizedDescription ?? "status \(writer.status.rawValue)"))
+                    }
                 }
             }
-            if let previous { try await appendFrame(previous) }
-            try await appendAudio(until: lastFrameEnd)
-            audioInput?.markAsFinished()
-            if reader.status == .failed {
-                throw MakeError.writeFailed(reader.error?.localizedDescription ?? "reader failed")
-            }
-        } catch {
-            reader.cancelReading()
-            writer.cancelWriting()
-            throw error
-        }
-
-        videoInput.markAsFinished()
-        infoInput.markAsFinished()
-        await writer.finishWriting()
-        guard writer.status == .completed else {
-            throw MakeError.writeFailed(writer.error?.localizedDescription ?? "status \(writer.status.rawValue)")
         }
     }
 
