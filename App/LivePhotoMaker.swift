@@ -625,13 +625,17 @@ extension LivePhotoMaker {
     /// Waits for an input to accept data. Throws instead of spinning forever when the
     /// writer has failed (it never becomes ready then) or nothing happens for 30 s.
     static func waitUntilReady(_ input: AVAssetWriterInput, writer: AVAssetWriter) async throws {
-        let deadline = Date().addingTimeInterval(30)
+        // Driven by readiness, not a tight timer: the simulator's software HEVC encoder can
+        // apply backpressure for many seconds. The writer-status check is what prevents the
+        // endless wait a failed writer would otherwise cause (it never becomes ready). The
+        // long wall-clock cap is only a last-resort guard against a silent deadlock.
+        let deadline = Date().addingTimeInterval(300)
         while !input.isReadyForMoreMediaData {
             if writer.status == .failed || writer.status == .cancelled {
                 throw MakeError.writeFailed(writer.error?.localizedDescription ?? "writer stopped")
             }
-            if Date() > deadline { throw MakeError.writeFailed("writer not ready for 30 s") }
-            try await Task.sleep(nanoseconds: 2_000_000)
+            if Date() > deadline { throw MakeError.writeFailed("writer not ready for 300 s") }
+            try await Task.sleep(nanoseconds: 5_000_000)
         }
     }
 }

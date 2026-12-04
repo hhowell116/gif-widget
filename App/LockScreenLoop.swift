@@ -256,6 +256,9 @@ final class LockScreenLooper: ObservableObject {
         }
         commandTargets = []
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        // Clear again after deactivation: ending the session can refresh the Now Playing card.
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
         title = nil
     }
 

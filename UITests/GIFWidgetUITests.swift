@@ -203,8 +203,15 @@ final class GIFWidgetUITests: XCTestCase {
         metric("NOWPLAYING while looping: \(nowPlaying.label)")
         XCTAssertTrue(nowPlaying.label.contains("set"), "Now Playing not set while looping")
         app.buttons["loop.stop"].firstMatch.tap()
-        Thread.sleep(forTimeInterval: 2) // the label refreshes every second
-        let text = app.staticTexts["test.nowPlaying"].firstMatch.label
+        // Stop clears Now Playing synchronously, but the label refreshes once a second and
+        // MediaPlayer may settle a moment later: poll up to 10 s instead of asserting at once.
+        var text = ""
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            text = app.staticTexts["test.nowPlaying"].firstMatch.label
+            if text.contains("none") { break }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
         metric("NOWPLAYING after stop: \(text)")
         XCTAssertTrue(text.contains("none"), "Now Playing still set after Stop: \(text)")
         XCTAssertFalse(app.buttons["loop.stop"].exists)

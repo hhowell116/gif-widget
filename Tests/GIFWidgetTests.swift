@@ -244,7 +244,7 @@ final class LivePhotoMakerTests: XCTestCase {
     func testHalfSpeedHasNoRepeatedFrames() async throws {
         let source = try await makeSourceVideo()
         let start = Date()
-        let pair = try await withDeadline(120) { try await LivePhotoMaker.make(from: source, seconds: 3, format: .camera, speed: 0.5, fps: 30) }
+        let pair = try await withDeadline(300) { try await LivePhotoMaker.make(from: source, seconds: 3, format: .camera, speed: 0.5, fps: 30) }
         metric("LIVEPHOTO 0.5x made \(Int(pair.size.width))x\(Int(pair.size.height)) in \(String(format: "%.1f", Date().timeIntervalSince(start)))s")
         let differences = try await consecutiveDifferences(pair.video)
         let repeats = differences.filter { $0 < 0.05 }.count
@@ -257,7 +257,7 @@ final class LivePhotoMakerTests: XCTestCase {
     func testNormalSpeedIsPortraitAndQuick() async throws {
         let source = try await makeSourceVideo()
         let start = Date()
-        let pair = try await withDeadline(120) { try await LivePhotoMaker.make(from: source, seconds: 3, format: .camera, speed: 1.5, fps: 30) }
+        let pair = try await withDeadline(300) { try await LivePhotoMaker.make(from: source, seconds: 3, format: .camera, speed: 1.5, fps: 30) }
         let seconds = Date().timeIntervalSince(start)
         metric("LIVEPHOTO 1.5x made \(Int(pair.size.width))x\(Int(pair.size.height)) in \(String(format: "%.1f", seconds))s")
         XCTAssertEqual(pair.size.width / pair.size.height, 0.75, accuracy: 0.01)
