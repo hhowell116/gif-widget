@@ -1,51 +1,37 @@
-// Pokéball Battery — battery level as a filling Pokéball. Night Mist theme.
-// Small widget. Add a Scriptable widget, pick this script.
-const BG1 = "#342a57", BG2 = "#0b0816", RED = "#d9545f", INK = "#0c0a14", WHITE = "#f3eefc";
+// Pokéball Battery — battery level as a filling Pokéball. Night Mist theme. Small widget.
+// Hardened: always renders, never blanks.
+function nightBg(w){const g=new LinearGradient();g.colors=[new Color("#342a57"),new Color("#1c1636"),new Color("#0b0816")];g.locations=[0,0.55,1];g.startPoint=new Point(0,0);g.endPoint=new Point(0,1);w.backgroundGradient=g;}
 
-function nightBg(w) {
-  const g = new LinearGradient();
-  g.colors = [new Color(BG1), new Color("#1c1636"), new Color(BG2)];
-  g.locations = [0, 0.55, 1]; g.startPoint = new Point(0, 0); g.endPoint = new Point(0, 1);
-  w.backgroundGradient = g;
-}
-
-function ball(level, charging) {
-  const S = 300, dc = new DrawContext();
+function ball(level){
+  const S = 200, dc = new DrawContext();
   dc.size = new Size(S, S); dc.opaque = false; dc.respectScreenScale = true;
-  const cx = S / 2, cy = S / 2, R = 120;
-  // soft glow
-  dc.setFillColor(new Color("#e9e3ff", 0.10)); dc.fillEllipse(new Rect(cx - R - 24, cy - R - 24, 2 * R + 48, 2 * R + 48));
-  // base white
-  dc.setFillColor(new Color(WHITE)); dc.fillEllipse(new Rect(cx - R, cy - R, 2 * R, 2 * R));
-  // top dark dome
-  dc.setFillColor(new Color("#2b2440"));
-  const top = new Path(); top.addRect(new Rect(cx - R, cy - R, 2 * R, R)); dc.addPath(top); dc.fillPath();
-  // battery fill (from bottom up) in red, clipped-ish by drawing a rect of height level*2R over lower area
-  const fillH = Math.max(0, Math.min(1, level)) * (2 * R);
-  dc.setFillColor(new Color(RED, 0.92));
-  dc.fillRect(new Rect(cx - R, cy + R - fillH, 2 * R, fillH));
-  // re-mask to circle: draw 4 corner cover using background? simpler: redraw ring
-  // band
-  dc.setFillColor(new Color(INK)); dc.fillRect(new Rect(cx - R, cy - 14, 2 * R, 28));
-  // outline
-  dc.setStrokeColor(new Color(INK)); dc.setLineWidth(10);
-  dc.strokeEllipse(new Rect(cx - R, cy - R, 2 * R, 2 * R));
-  // button
-  dc.setFillColor(new Color(INK)); dc.fillEllipse(new Rect(cx - 42, cy - 42, 84, 84));
-  dc.setFillColor(new Color(WHITE)); dc.fillEllipse(new Rect(cx - 30, cy - 30, 60, 60));
-  dc.setStrokeColor(new Color(INK)); dc.setLineWidth(8); dc.strokeEllipse(new Rect(cx - 30, cy - 30, 60, 60));
+  const cx = S/2, cy = S/2, R = 80;
+  dc.setFillColor(new Color("#eceaf6")); dc.fillEllipse(new Rect(cx-R, cy-R, 2*R, 2*R));         // white base
+  dc.setFillColor(new Color("#2b2440")); dc.fill(new Rect(cx-R, cy-R, 2*R, R));                   // top dome
+  const fillH = Math.max(0, Math.min(1, level)) * (2*R);                                          // battery fill
+  dc.setFillColor(new Color("#d9545f")); dc.fill(new Rect(cx-R, cy+R-fillH, 2*R, fillH));
+  // re-cap the circle edges by stroking a thick ring in bg-ish? keep simple: band + outline
+  dc.setFillColor(new Color("#0c0a14")); dc.fill(new Rect(cx-R, cy-7, 2*R, 14));                  // band
+  dc.setStrokeColor(new Color("#0c0a14")); dc.setLineWidth(7); dc.strokeEllipse(new Rect(cx-R, cy-R, 2*R, 2*R));
+  dc.setFillColor(new Color("#0c0a14")); dc.fillEllipse(new Rect(cx-26, cy-26, 52, 52));          // button ring
+  dc.setFillColor(new Color("#f3eefc")); dc.fillEllipse(new Rect(cx-18, cy-18, 36, 36));
   return dc.getImage();
 }
 
 const w = new ListWidget();
 nightBg(w);
 w.setPadding(12, 12, 12, 12);
-const lvl = Device.batteryLevel();
-const img = w.addImage(ball(lvl, Device.isCharging()));
-img.imageSize = new Size(110, 110); img.centerAlignImage();
-w.addSpacer(6);
-const pct = w.addText(Math.round(lvl * 100) + "%" + (Device.isCharging() ? " ⚡" : ""));
-pct.font = Font.boldRoundedSystemFont(22); pct.textColor = new Color("#f0ecf8"); pct.centerAlignText();
+try {
+  const lvl = (typeof Device !== "undefined" && Device.batteryLevel) ? Device.batteryLevel() : 0.5;
+  const charging = Device.isCharging && Device.isCharging();
+  try { const im = w.addImage(ball(lvl)); im.imageSize = new Size(104, 104); im.centerAlignImage(); } catch (e) {}
+  w.addSpacer(6);
+  const pct = w.addText(Math.round(lvl * 100) + "%" + (charging ? " ⚡" : ""));
+  pct.font = Font.boldRoundedSystemFont(22); pct.textColor = new Color("#f0ecf8"); pct.centerAlignText();
+} catch (e) {
+  const t = w.addText("🔋"); t.font = Font.systemFont(40); t.centerAlignText();
+}
 w.refreshAfterDate = new Date(Date.now() + 10 * 60e3);
-if (config.runsInWidget) Script.setWidget(w); else await w.presentSmall();
+Script.setWidget(w);
+if (!config.runsInWidget) await w.presentSmall();
 Script.complete();
