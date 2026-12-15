@@ -41,6 +41,7 @@ https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-items/quick
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-items/rare-candy.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-items/repeat-ball.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-items/repel.png
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-items/revive.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-items/safari-ball.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-items/sitrus-berry.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-items/super-potion.png
