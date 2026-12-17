@@ -20,11 +20,13 @@ https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/g
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/instagram.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/jump-desktop.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/keeper-password-manager.png
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/left-w.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/letterboxd.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/life360.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/lock-launcher.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/messages.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/microsoft-to-do.png
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/mid-check.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/monster-smart-app.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/myq-garage.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/passwords.png
@@ -32,6 +34,7 @@ https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/p
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/pokemon-go.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/reddit.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/reolink.png
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/right-bars.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/rowe-casa.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/slack.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/spotify.png

@@ -2,3 +2,6 @@ https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/m
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/spotify.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/microsoft-to-do.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/pokemon-go.png
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/left-w.png
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/mid-check.png
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/right-bars.png
