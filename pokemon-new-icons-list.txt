@@ -1,0 +1,4 @@
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/messages.png
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/spotify.png
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/microsoft-to-do.png
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/pokemon-go.png
