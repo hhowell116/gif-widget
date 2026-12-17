@@ -1,0 +1,3 @@
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-icons/annihilape.png
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-icons/gengar-mega-shiny.png
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-icons/haxorus-shiny.png
