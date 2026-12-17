@@ -23,6 +23,8 @@ https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/k
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/letterboxd.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/life360.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/lock-launcher.png
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/messages.png
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/microsoft-to-do.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/monster-smart-app.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/myq-garage.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/passwords.png
@@ -32,6 +34,7 @@ https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/r
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/reolink.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/rowe-casa.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/slack.png
+https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/spotify.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/swepco.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/system-settings.png
 https://raw.githubusercontent.com/hhowell116/gif-widget/main/pokemon-app-icons/tiktok.png
